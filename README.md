@@ -5,7 +5,6 @@ Local Dockerized FastAPI + Fabric web UI for running predefined SSH commands on 
 ## Quick start
 
 ```bash
-cd /home/msamadi/rem-ctrl
 cp config/servers.example.yml config/servers.yml
 docker compose up --build
 ```
@@ -21,7 +20,7 @@ http://127.0.0.1:8088
 The compose file mounts your local `~/.ssh` into the container as read-only:
 
 ```yaml
-- /home/msamadi/.ssh:/host_ssh:ro
+- ~/.ssh:/host_ssh:ro
 ```
 
 At container startup, keys are copied into `/home/app/.ssh` and permissions are normalized to `700` for directories and `600` for files. Paramiko/Fabric then automatically tries standard key names such as `id_rsa`, `id_ed25519`, and keys configured in your SSH files.
