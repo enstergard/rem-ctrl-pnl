@@ -1,0 +1,17 @@
+services:
+  rem-ctrl:
+    build: .
+    container_name: rem-ctrl
+    ports:
+      - "127.0.0.1:8088:8000"
+    environment:
+      REM_CTRL_CONFIG: /app/config/servers.yml
+      HOME: /home/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    security_opt:
+      - label:disable
+    volumes:
+      - ./app:/app/app:ro
+      - ./config:/app/config:ro
+      - ${HOME}/.ssh:/host_ssh:ro
+    restart: unless-stopped

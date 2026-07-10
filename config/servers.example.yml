@@ -1,0 +1,314 @@
+ssh:
+  connect_timeout: 12
+
+servers: []
+
+service_choices: &service_choices
+  - nginx
+  - httpd
+  - mysql
+
+commands:
+  system_os_release:
+    title: Информация об ОС
+    category: system
+    action: os_info
+    description: Показывает содержимое /etc/os-release.
+    command: "cat /etc/os-release"
+
+  system_htop:
+    title: Запустить htop
+    category: system
+    action: htop
+    description: Открывает полноценный htop в браузерном терминале.
+    command: "htop -C"
+
+  service_status:
+    title: Статус
+    category: restarts
+    action: status
+    description: Показывает systemd status без pager.
+    command: "systemctl status {service} --no-pager -l || true"
+    params:
+      service:
+        type: choice
+        label: Служба
+        default: nginx
+        choices: *service_choices
+
+  service_start:
+    title: Запустить
+    category: restarts
+    action: start
+    description: Выполняет systemctl start для выбранной службы.
+    command: "systemctl start {service}"
+    pty: true
+    params:
+      service:
+        type: choice
+        label: Служба
+        default: nginx
+        choices: *service_choices
+
+  service_restart:
+    title: Перезапустить
+    category: restarts
+    action: restart
+    description: Выполняет systemctl restart для выбранной службы.
+    command: "systemctl restart {service}"
+    pty: true
+    params:
+      service:
+        type: choice
+        label: Служба
+        default: nginx
+        choices: *service_choices
+
+  service_stop:
+    title: Остановить
+    category: restarts
+    action: stop
+    description: Выполняет systemctl stop для выбранной службы.
+    command: "systemctl stop {service}"
+    pty: true
+    params:
+      service:
+        type: choice
+        label: Служба
+        default: nginx
+        choices: *service_choices
+
+  nginx_error_logs:
+    title: Error log
+    category: logs
+    service: nginx
+    log_type: error
+    description: Последние 100 строк nginx error.log.
+    command: "tail -n 100 /var/log/nginx/error.log"
+    download_paths:
+      - /var/log/nginx/error.log
+
+  nginx_error_logs_follow:
+    title: Мониторинг error
+    category: logs
+    service: nginx
+    log_type: error
+    description: Последние 100 строк и мониторинг nginx error.log.
+    command: "tail -n 100 -F /var/log/nginx/error.log"
+    stream: true
+    pty: true
+
+  nginx_access_logs:
+    title: Access log
+    category: logs
+    service: nginx
+    log_type: access
+    description: Последние 100 строк nginx access.log.
+    command: "tail -n 100 /var/log/nginx/access.log"
+    download_paths:
+      - /var/log/nginx/access.log
+
+  nginx_access_logs_follow:
+    title: Мониторинг access
+    category: logs
+    service: nginx
+    log_type: access
+    description: Последние 100 строк и мониторинг nginx access.log.
+    command: "tail -n 100 -F /var/log/nginx/access.log"
+    stream: true
+    pty: true
+
+  nginx_search_logs:
+    title: Поиск по nginx логам
+    category: logs
+    service: nginx
+    log_type: search
+    action: search
+    description: Ищет строку в текущих nginx .log и старых .gz логах, показывает последние 300 совпадений.
+    command: "sh -c '(grep -H -- {query} /var/log/nginx/*.log 2>/dev/null; zgrep -H -- {query} /var/log/nginx/*.gz 2>/dev/null) | tail -n 300'"
+    params:
+      query:
+        type: text
+        label: Поиск по всем логам доступа (включая *log.gz)
+
+  apache_error_logs:
+    title: Error log
+    category: logs
+    service: httpd
+    log_type: error
+    description: Последние 100 строк apache/httpd error log.
+    command: "sh -c 'for f in /var/log/httpd/error_log /var/log/httpd/error.log /var/log/apache2/error.log; do if [ -f \"$f\" ]; then exec tail -n 100 \"$f\"; fi; done; echo \"apache error log not found\" >&2; exit 1'"
+    download_paths:
+      - /var/log/httpd/error_log
+      - /var/log/httpd/error.log
+      - /var/log/apache2/error.log
+
+  apache_error_logs_follow:
+    title: Мониторинг error
+    category: logs
+    service: httpd
+    log_type: error
+    description: Последние 100 строк и мониторинг apache/httpd error log.
+    command: "sh -c 'for f in /var/log/httpd/error_log /var/log/httpd/error.log /var/log/apache2/error.log; do if [ -f \"$f\" ]; then exec tail -n 100 -F \"$f\"; fi; done; echo \"apache error log not found\" >&2; exit 1'"
+    stream: true
+    pty: true
+
+  apache_access_logs:
+    title: Access log
+    category: logs
+    service: httpd
+    log_type: access
+    description: Последние 100 строк apache/httpd access log.
+    command: "sh -c 'for f in /var/log/httpd/access_log /var/log/httpd/access.log /var/log/apache2/access.log; do if [ -f \"$f\" ]; then exec tail -n 100 \"$f\"; fi; done; echo \"apache access log not found\" >&2; exit 1'"
+    download_paths:
+      - /var/log/httpd/access_log
+      - /var/log/httpd/access.log
+      - /var/log/apache2/access.log
+
+  apache_access_logs_follow:
+    title: Мониторинг access
+    category: logs
+    service: httpd
+    log_type: access
+    description: Последние 100 строк и мониторинг apache/httpd access log.
+    command: "sh -c 'for f in /var/log/httpd/access_log /var/log/httpd/access.log /var/log/apache2/access.log; do if [ -f \"$f\" ]; then exec tail -n 100 -F \"$f\"; fi; done; echo \"apache access log not found\" >&2; exit 1'"
+    stream: true
+    pty: true
+
+  mysql_error_logs:
+    title: Error log
+    category: logs
+    service: mysql
+    log_type: error
+    description: Последние 100 строк mysql/mariadb error log.
+    command: "sh -c 'for f in /var/log/mysql/error.log /var/log/mysqld.log /var/log/mariadb/mariadb.log; do if [ -f \"$f\" ]; then exec tail -n 100 \"$f\"; fi; done; echo \"mysql error log not found\" >&2; exit 1'"
+    download_paths:
+      - /var/log/mysql/error.log
+      - /var/log/mysqld.log
+      - /var/log/mariadb/mariadb.log
+
+  mysql_error_logs_follow:
+    title: Мониторинг error
+    category: logs
+    service: mysql
+    log_type: error
+    description: Последние 100 строк и мониторинг mysql/mariadb error log.
+    command: "sh -c 'for f in /var/log/mysql/error.log /var/log/mysqld.log /var/log/mariadb/mariadb.log; do if [ -f \"$f\" ]; then exec tail -n 100 -F \"$f\"; fi; done; echo \"mysql error log not found\" >&2; exit 1'"
+    stream: true
+    pty: true
+
+  mysql_access_logs:
+    title: Access/general log
+    category: logs
+    service: mysql
+    log_type: access
+    description: Последние 100 строк mysql general/access log, если он включен.
+    command: "sh -c 'for f in /var/log/mysql/mysql.log /var/log/mysql/general.log /var/log/mariadb/mariadb.log; do if [ -f \"$f\" ]; then exec tail -n 100 \"$f\"; fi; done; echo \"mysql access/general log not found\" >&2; exit 1'"
+    download_paths:
+      - /var/log/mysql/mysql.log
+      - /var/log/mysql/general.log
+      - /var/log/mariadb/mariadb.log
+
+  mysql_access_logs_follow:
+    title: Мониторинг access/general
+    category: logs
+    service: mysql
+    log_type: access
+    description: Последние 100 строк и мониторинг mysql general/access log.
+    command: "sh -c 'for f in /var/log/mysql/mysql.log /var/log/mysql/general.log /var/log/mariadb/mariadb.log; do if [ -f \"$f\" ]; then exec tail -n 100 -F \"$f\"; fi; done; echo \"mysql access/general log not found\" >&2; exit 1'"
+    stream: true
+    pty: true
+
+  add_ssh_key:
+    title: Добавить SSH ключ
+    category: ssh
+    description: Добавляет публичный ключ в authorized_keys указанного пользователя.
+    command: "target={target_user}; home_dir=$(getent passwd \"$target\" | cut -d: -f6); if [ -z \"$home_dir\" ]; then echo \"user not found: $target\" >&2; exit 1; fi; install -d -m 700 \"$home_dir/.ssh\" && chown \"$target:\" \"$home_dir/.ssh\" && touch \"$home_dir/.ssh/authorized_keys\" && chown \"$target:\" \"$home_dir/.ssh/authorized_keys\" && chmod 600 \"$home_dir/.ssh/authorized_keys\" && (grep -qxF {public_key} \"$home_dir/.ssh/authorized_keys\" || echo {public_key} >> \"$home_dir/.ssh/authorized_keys\")"
+    params:
+      target_user:
+        type: text
+        label: Пользователь
+        default: bitrix
+        pattern: "^[a-z_][a-z0-9_-]*[$]?$"
+      public_key:
+        type: text
+        label: Публичный ключ
+        multiline: true
+        pattern: "^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521)\\s+\\S+(\\s+.*)?$"
+
+  install_docker_deb:
+    title: Установить на Debian
+    category: install
+    service: docker
+    action: deb
+    description: Устанавливает Docker CE из официального репозитория Docker для Debian.
+    command: |-
+      apt update
+      apt install -y ca-certificates curl
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+      chmod a+r /etc/apt/keyrings/docker.asc
+      cat > /etc/apt/sources.list.d/docker.sources <<EOF
+      Types: deb
+      URIs: https://download.docker.com/linux/debian
+      Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+      Components: stable
+      Architectures: $(dpkg --print-architecture)
+      Signed-By: /etc/apt/keyrings/docker.asc
+      EOF
+      apt update
+      apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      systemctl enable --now docker
+    pty: true
+
+  install_docker_ubuntu:
+    title: Установить на Ubuntu
+    category: install
+    service: docker
+    action: ubuntu
+    description: Устанавливает Docker CE из официального репозитория Docker для Ubuntu.
+    command: |-
+      apt update
+      apt install -y ca-certificates curl
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+      chmod a+r /etc/apt/keyrings/docker.asc
+      cat > /etc/apt/sources.list.d/docker.sources <<EOF
+      Types: deb
+      URIs: https://download.docker.com/linux/ubuntu
+      Suites: $(. /etc/os-release && echo "${{UBUNTU_CODENAME:-$VERSION_CODENAME}}")
+      Components: stable
+      Architectures: $(dpkg --print-architecture)
+      Signed-By: /etc/apt/keyrings/docker.asc
+      EOF
+      apt update
+      apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      systemctl enable --now docker
+    pty: true
+
+  install_docker_rhel:
+    title: Установить на rhel-based
+    category: install
+    service: docker
+    action: rhel
+    description: Мета-команда для RHEL/CentOS/Alma/Rocky. Замените command на свою.
+    command: "echo 'TODO: docker install for rhel-based'"
+    pty: true
+
+  install_bitrix_env:
+    title: Установить битрикс-окружение
+    category: install
+    service: bitrix-env
+    action: install
+    description: Устанавливает bitrix-env 9 через официальный скрипт Bitrix для dnf-based систем.
+    command: "dnf clean all && dnf update -y && dnf install -y wget firewalld && wget http://repo.bitrix.info/dnf/bitrix-env-9.sh && chmod +x bitrix-env-9.sh && ./bitrix-env-9.sh"
+    pty: true
+
+  install_git:
+    title: Установить Git
+    category: install
+    service: git
+    action: install
+    description: Ставит git через apt, если он есть, иначе через dnf.
+    command: "if command -v apt >/dev/null 2>&1; then apt update && apt install -y git; elif command -v dnf >/dev/null 2>&1; then dnf install -y git; else echo 'apt and dnf not found' >&2; exit 1; fi"
+    pty: true

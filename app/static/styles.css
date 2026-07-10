@@ -1,0 +1,919 @@
+:root {
+  color-scheme: light;
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --ink: #18212f;
+  --muted: #667085;
+  --line: #d8dee7;
+  --accent: #1f7a5a;
+  --accent-ink: #ffffff;
+  --danger: #b42318;
+  --info: #2563eb;
+  --warning: #c77700;
+  --success: #16803f;
+  --input: #ffffff;
+  --server-btn: #ffffff;
+  --one-time: #f8faf9;
+  --terminal: #111827;
+  --terminal-ink: #d7e0ea;
+  --shadow: 0 12px 32px rgba(18, 31, 53, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #101418;
+    --panel: #181d22;
+    --ink: #e8edf2;
+    --muted: #9aa6b2;
+    --line: #303840;
+    --accent: #43b883;
+    --accent-ink: #07140f;
+    --danger: #ff8a7a;
+    --info: #6ea8ff;
+    --warning: #f0a43a;
+    --success: #48c774;
+    --input: #11161b;
+    --server-btn: #151a20;
+    --one-time: #141a1f;
+    --terminal: #070a0d;
+    --terminal-ink: #dfe7ef;
+    --shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 15px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.shell {
+  width: 100%;
+  margin: 0;
+  padding: 24px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.topbar p,
+.section-head p {
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.layout {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(340px, 0.9fr) minmax(520px, 1.3fr);
+  align-items: start;
+}
+
+.connection-panel {
+  grid-column: 1 / -1;
+}
+
+.connection-panel.connected {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow);
+}
+
+.connection-panel.failed {
+  border-color: color-mix(in srgb, var(--danger) 72%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 36%, transparent), var(--shadow);
+}
+
+.connection-panel.connected .section-head {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+.connection-panel.failed .section-head {
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+}
+
+#activeServer {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--input);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.connection-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.connection-panel.connected #activeServer {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  font-weight: 650;
+}
+
+.connection-panel.failed #activeServer {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 58%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  font-weight: 650;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.workspace {
+  min-height: calc(100vh - 188px);
+}
+
+.output-panel {
+  min-height: calc(100vh - 188px);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 68px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.command-groups {
+  padding: 12px;
+}
+
+.server-list {
+  display: grid;
+  gap: 8px;
+}
+
+.server-btn {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--server-btn);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.server-btn.active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.server-btn span {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.one-time-form {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(220px, 1fr) minmax(90px, 110px) minmax(180px, 240px) auto;
+  align-items: end;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-width: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--one-time);
+}
+
+.one-time-form.active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.connection-panel.failed .one-time-form {
+  border-color: var(--danger);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.one-time-form h3,
+.command-card h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.one-time-form h3 {
+  grid-column: 1 / -1;
+}
+
+.command-groups {
+  display: grid;
+  gap: 12px;
+}
+
+.command-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: clip;
+}
+
+.command-group summary {
+  min-height: 48px;
+  padding: 13px 14px;
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 650;
+  border-bottom: 1px solid transparent;
+}
+
+.command-group[open] summary {
+  border-bottom-color: var(--line);
+}
+
+.nested-groups {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.sub-command-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: clip;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+}
+
+.sub-command-group summary {
+  min-height: 44px;
+  padding: 11px 12px;
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 650;
+  text-transform: lowercase;
+  border-bottom: 1px solid transparent;
+}
+
+.sub-command-group[open] summary {
+  border-bottom-color: var(--line);
+}
+
+.action-grid,
+.log-action-grid,
+.install-action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+
+.action-btn,
+.log-btn,
+.install-btn,
+.system-btn {
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--ink);
+  background: transparent;
+  font-weight: 650;
+}
+
+.system-actions {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.system-action-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+}
+
+.system-action-text {
+  display: grid;
+  gap: 3px;
+}
+
+.system-action-text strong {
+  font-size: 14px;
+}
+
+.system-action-text span {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.system-btn {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.system-htop,
+.system-terminal,
+.system-sftp {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.system-os_info {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+
+.action-status {
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 65%, var(--line));
+}
+
+.action-start {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 65%, var(--line));
+}
+
+.action-restart {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 65%, var(--line));
+}
+
+.action-stop {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 65%, var(--line));
+}
+
+.log-btn {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.log-error {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 65%, var(--line));
+}
+
+.log-access {
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 65%, var(--line));
+}
+
+.log-search {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.log-btn.stream {
+  border-style: dashed;
+}
+
+.log-btn.download {
+  border-style: dotted;
+}
+
+.log-param-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(110px, 160px);
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.log-param-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.install-btn {
+  color: var(--ink);
+}
+
+.install-docker-deb {
+  color: #a855f7;
+  border-color: #a855f7;
+}
+
+.install-docker-rhel {
+  color: #ef4444;
+  border-color: #ef4444;
+}
+
+.install-docker-ubuntu {
+  color: #f97316;
+  border-color: #f97316;
+}
+
+.install-bitrix-env-install {
+  color: #2563eb;
+  border-color: #2563eb;
+}
+
+.install-git-install {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.command-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  padding: 12px;
+}
+
+.command-card {
+  display: grid;
+  gap: 12px;
+  min-height: 170px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.command-card p {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.params {
+  display: grid;
+  gap: 10px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.field textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+
+.field input:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  background: color-mix(in srgb, var(--input) 62%, var(--line));
+}
+
+.run-btn {
+  align-self: end;
+  min-height: 40px;
+  padding: 9px 12px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.secondary-btn {
+  min-height: 40px;
+  padding: 9px 12px;
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.disconnect-btn,
+.cancel-connection-btn,
+#stopBtn {
+  min-height: 38px;
+  padding: 8px 12px;
+  color: var(--danger);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--danger) 65%, var(--line));
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cancel-connection-btn {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 65%, var(--line));
+}
+
+.output-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.run-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.64;
+}
+
+.action-btn:disabled,
+.log-btn:disabled,
+.install-btn:disabled,
+.system-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.64;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.output {
+  min-height: calc(100vh - 257px);
+  max-height: calc(100vh - 257px);
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--terminal-ink);
+  background: var(--terminal);
+  border-radius: 0 0 8px 8px;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+.terminal-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.58);
+}
+
+.terminal-window {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  width: min(1280px, 100%);
+  height: min(820px, calc(100vh - 48px));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.42);
+}
+
+.terminal-modal.maximized {
+  padding: 0;
+}
+
+.terminal-modal.maximized .terminal-window {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  border: 0;
+}
+
+.terminal-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 62px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.terminal-head p {
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.terminal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xterm-host {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  padding: 10px;
+  overflow: hidden;
+  background: #070a0d;
+}
+
+.xterm-host .xterm {
+  height: 100%;
+}
+
+.sftp-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.58);
+}
+
+.sftp-window {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.42);
+}
+
+.sftp-head,
+.sftp-toolbar,
+.sftp-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sftp-head p,
+.sftp-editor-head p {
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.sftp-toolbar {
+  justify-content: stretch;
+}
+
+.sftp-toolbar input {
+  flex: 1;
+  min-width: 120px;
+  min-height: 40px;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+.sftp-body {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.85fr) minmax(420px, 1.15fr);
+  min-height: 0;
+}
+
+.sftp-list-panel,
+.sftp-editor-panel {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sftp-list-panel {
+  border-right: 1px solid var(--line);
+}
+
+.sftp-list {
+  display: grid;
+  align-content: start;
+  min-height: 100%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 8px;
+}
+
+.sftp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 7px 8px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.sftp-row:hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 86%, var(--bg));
+}
+
+.sftp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.sftp-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sftp-row button,
+.sftp-editor-actions button {
+  min-height: 34px;
+  padding: 6px 9px;
+}
+
+.sftp-open {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+
+.sftp-view {
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 50%, var(--line));
+}
+
+.sftp-editor-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.sftp-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sftp-editor {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  resize: none;
+  color: var(--terminal-ink);
+  background: var(--terminal);
+  border: 0;
+  outline: 0;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+.sftp-editor:disabled {
+  color: var(--muted);
+}
+
+.error {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  border-radius: 8px;
+}
+
+.hidden {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace,
+  .output-panel {
+    min-height: auto;
+  }
+
+  .one-time-form {
+    grid-template-columns: minmax(120px, 180px) minmax(240px, 1fr) minmax(90px, 120px);
+  }
+
+  .one-time-form .secondary-btn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell {
+    padding: 14px;
+  }
+
+  .layout,
+  .one-time-form {
+    grid-template-columns: 1fr;
+  }
+
+  .output {
+    min-height: 420px;
+    max-height: none;
+  }
+
+  .system-action-row {
+    grid-template-columns: 1fr;
+  }
+
+  .sftp-modal {
+    padding: 0;
+  }
+
+  .sftp-window {
+    border-radius: 0;
+    border: 0;
+  }
+
+  .sftp-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(260px, 0.9fr) minmax(360px, 1.1fr);
+  }
+
+  .sftp-list-panel {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sftp-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sftp-row .sftp-meta {
+    display: none;
+  }
+}

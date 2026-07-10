@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Remote control server panel'ka ;)</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=20260708-panelka-1">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+    <link rel="stylesheet" href="/static/styles.css?v=20260708-bitrix-1">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <h1>Remote control server panel'ka ;)</h1>
+          <p>Локальная панель SSH-команд</p>
+        </div>
+      </header>
+
+      <section id="errorBox" class="error hidden"></section>
+
+      <section class="layout">
+        <section class="panel connection-panel">
+          <div class="section-head">
+            <h2>Сервер</h2>
+            <div class="connection-status">
+              <p id="activeServer">Введите сервер</p>
+              <button id="cancelConnectionBtn" class="cancel-connection-btn hidden" type="button">Отмена</button>
+              <button id="disconnectBtn" class="disconnect-btn hidden" type="button">Отключиться</button>
+            </div>
+          </div>
+          <form id="oneTimeForm" class="one-time-form">
+            <h3>Подключение</h3>
+            <label class="field">
+              <span>SSH user</span>
+              <input id="oneTimeUser" name="user" type="text" value="root" autocomplete="username">
+            </label>
+            <label class="field">
+              <span>IP или домен</span>
+              <input id="oneTimeHost" name="host" type="text" placeholder="server.example.com" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Port</span>
+              <input id="oneTimePort" name="port" type="number" min="1" max="65535" value="22">
+            </label>
+            <label class="field">
+              <span>SSH password</span>
+              <input id="oneTimePassword" name="password" type="password" autocomplete="current-password" disabled placeholder="Включится если сервер запросит пароль">
+            </label>
+            <button id="useOneTimeBtn" class="secondary-btn" type="submit">Подключиться</button>
+          </form>
+        </section>
+
+        <section class="panel workspace">
+          <div class="section-head">
+            <div>
+              <h2>Инструменты</h2>
+            </div>
+          </div>
+          <div id="commands" class="command-groups"></div>
+        </section>
+
+        <section class="panel output-panel">
+          <div class="section-head">
+            <div>
+              <h2>Вывод</h2>
+              <p id="resultMeta">Команда еще не запускалась</p>
+            </div>
+            <div class="output-actions">
+              <button id="stopBtn" class="secondary-btn hidden" type="button">Стоп</button>
+              <button id="clearBtn" class="icon-btn" type="button" title="Очистить вывод" aria-label="Очистить вывод">×</button>
+            </div>
+          </div>
+          <pre id="output" class="output">Готово к запуску.</pre>
+        </section>
+      </section>
+
+      <section id="terminalModal" class="terminal-modal hidden">
+        <div class="terminal-window">
+          <div class="terminal-head">
+            <div>
+              <h2 id="terminalTitle">Терминал</h2>
+              <p id="terminalMeta">SSH session</p>
+            </div>
+            <div class="terminal-actions">
+              <button id="terminalMaxBtn" class="icon-btn" type="button" title="Развернуть терминал" aria-label="Развернуть терминал">□</button>
+              <button id="terminalCloseBtn" class="icon-btn" type="button" title="Закрыть терминал" aria-label="Закрыть терминал">×</button>
+            </div>
+          </div>
+          <div id="xtermHost" class="xterm-host"></div>
+        </div>
+      </section>
+
+      <section id="sftpModal" class="sftp-modal hidden">
+        <div class="sftp-window">
+          <div class="sftp-head">
+            <div>
+              <h2>SFTP</h2>
+              <p id="sftpMeta">Файлы сервера</p>
+            </div>
+            <button id="sftpCloseBtn" class="icon-btn" type="button" title="Закрыть SFTP" aria-label="Закрыть SFTP">×</button>
+          </div>
+          <div class="sftp-toolbar">
+            <button id="sftpUpBtn" class="system-btn" type="button">Вверх</button>
+            <input id="sftpPathInput" type="text" value="/" autocomplete="off" aria-label="Текущий путь SFTP">
+            <button id="sftpGoBtn" class="system-btn" type="button">Открыть</button>
+          </div>
+          <div class="sftp-body">
+            <section class="sftp-list-panel">
+              <div id="sftpList" class="sftp-list"></div>
+            </section>
+            <section class="sftp-editor-panel">
+              <div class="sftp-editor-head">
+                <div>
+                  <h3 id="sftpFileTitle">Файл не выбран</h3>
+                  <p id="sftpFileMeta">Выберите файл для просмотра или скачивания</p>
+                </div>
+                <div class="sftp-editor-actions">
+                  <button id="sftpDownloadBtn" class="log-btn download hidden" type="button">Скачать</button>
+                  <button id="sftpSaveBtn" class="action-btn action-start hidden" type="button">Сохранить</button>
+                  <button id="sftpCloseFileBtn" class="action-btn action-stop hidden" type="button">Закрыть</button>
+                </div>
+              </div>
+              <textarea id="sftpEditor" class="sftp-editor" spellcheck="false" disabled></textarea>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <template id="paramTemplate">
+      <label class="field">
+        <span></span>
+      </label>
+    </template>
+
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+    <script src="/static/app.js?v=20260708-bitrix-1"></script>
+  </body>
+</html>
