@@ -271,6 +271,38 @@ def write_remote_text_file(config: AppConfig, server: Server, remote_path: str, 
         connection.close()
 
 
+def delete_remote_path(config: AppConfig, server: Server, remote_path: str) -> dict[str, Any]:
+    connection = _open_connection(config, server)
+    try:
+        sftp = connection.sftp()
+        normalized = _normalize_remote_path(remote_path)
+        attrs = sftp.lstat(normalized)
+        if stat.S_ISDIR(attrs.st_mode or 0):
+            sftp.rmdir(normalized)
+        else:
+            sftp.remove(normalized)
+        return {"path": normalized, "deleted": True}
+    finally:
+        connection.close()
+
+
+def chmod_remote_path(config: AppConfig, server: Server, remote_path: str, mode: str) -> dict[str, Any]:
+    normalized_mode = str(mode).strip()
+    if not normalized_mode or len(normalized_mode) not in {3, 4} or any(char not in "01234567" for char in normalized_mode):
+        raise ValueError("Mode must be octal, for example 644 or 0755")
+
+    connection = _open_connection(config, server)
+    try:
+        sftp = connection.sftp()
+        normalized = _normalize_remote_path(remote_path)
+        numeric_mode = int(normalized_mode, 8)
+        sftp.chmod(normalized, numeric_mode)
+        attrs = sftp.lstat(normalized)
+        return {"path": normalized, "mode": stat.filemode(attrs.st_mode or 0)}
+    finally:
+        connection.close()
+
+
 def _open_connection(config: AppConfig, server: Server) -> Connection:
     connection = Connection(
         host=server.host,

@@ -21,14 +21,15 @@ commands:
     category: system
     action: htop
     description: Открывает полноценный htop в браузерном терминале.
-    command: "htop -C"
+    command: "htop"
 
   service_status:
     title: Статус
     category: restarts
     action: status
     description: Показывает systemd status без pager.
-    command: "systemctl status {service} --no-pager -l || true"
+    command: "SYSTEMD_COLORS=1 systemctl status {service} --no-pager -l || true"
+    pty: true
     params:
       service:
         type: choice
@@ -259,6 +260,7 @@ commands:
       apt update
       apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
       systemctl enable --now docker
+    stream: true
     pty: true
 
   install_docker_ubuntu:
@@ -284,6 +286,7 @@ commands:
       apt update
       apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
       systemctl enable --now docker
+    stream: true
     pty: true
 
   install_docker_rhel:
@@ -293,6 +296,7 @@ commands:
     action: rhel
     description: Мета-команда для RHEL/CentOS/Alma/Rocky. Замените command на свою.
     command: "echo 'TODO: docker install for rhel-based'"
+    stream: true
     pty: true
 
   install_bitrix_env:
@@ -302,6 +306,17 @@ commands:
     action: install
     description: Устанавливает bitrix-env 9 через официальный скрипт Bitrix для dnf-based систем.
     command: "dnf clean all && dnf update -y && dnf install -y wget firewalld && wget http://repo.bitrix.info/dnf/bitrix-env-9.sh && chmod +x bitrix-env-9.sh && ./bitrix-env-9.sh"
+    stream: true
+    pty: true
+
+  install_bitrix_restore:
+    title: Залить restore.php
+    category: install
+    service: bitrix-env
+    action: restore
+    description: Скачивает restore.php Bitrix в /home/bitrix/www и выставляет владельца bitrix.
+    command: "wget https://www.1c-bitrix.ru/download/scripts/restore.php && mv restore.php /home/bitrix/www/ && cd /home/bitrix/www && chown bitrix:bitrix restore.php"
+    stream: true
     pty: true
 
   install_git:
@@ -311,4 +326,5 @@ commands:
     action: install
     description: Ставит git через apt, если он есть, иначе через dnf.
     command: "if command -v apt >/dev/null 2>&1; then apt update && apt install -y git; elif command -v dnf >/dev/null 2>&1; then dnf install -y git; else echo 'apt and dnf not found' >&2; exit 1; fi"
+    stream: true
     pty: true

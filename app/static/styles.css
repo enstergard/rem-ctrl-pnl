@@ -72,9 +72,10 @@ textarea {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 16px;
   margin-bottom: 16px;
+  text-align: center;
 }
 
 h1,
@@ -265,46 +266,63 @@ h2 {
   border-radius: 8px;
   background: var(--panel);
   overflow: clip;
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 .command-group summary {
-  min-height: 48px;
-  padding: 13px 14px;
+  min-height: 52px;
+  padding: 14px 16px 14px 18px;
   cursor: pointer;
   color: var(--ink);
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 750;
   border-bottom: 1px solid transparent;
+  background: var(--panel);
+  letter-spacing: 0;
 }
 
 .command-group[open] summary {
   border-bottom-color: var(--line);
 }
 
+.command-group summary::marker {
+  color: var(--accent);
+  font-size: 1.05em;
+}
+
 .nested-groups {
   display: grid;
   gap: 10px;
-  padding: 12px;
+  padding: 14px 12px 12px 18px;
 }
 
 .sub-command-group {
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 78%, var(--muted));
+  border-radius: 6px;
   overflow: clip;
-  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  background: color-mix(in srgb, var(--panel) 82%, var(--bg));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--muted) 32%, transparent);
 }
 
 .sub-command-group summary {
-  min-height: 44px;
-  padding: 11px 12px;
+  min-height: 42px;
+  padding: 10px 12px;
   cursor: pointer;
-  color: var(--ink);
+  color: color-mix(in srgb, var(--ink) 88%, var(--muted));
+  font-size: 14px;
   font-weight: 650;
   text-transform: lowercase;
   border-bottom: 1px solid transparent;
+  background: color-mix(in srgb, var(--panel) 76%, var(--bg));
 }
 
 .sub-command-group[open] summary {
   border-bottom-color: var(--line);
+}
+
+.sub-command-group summary::marker {
+  color: var(--muted);
+  font-size: 0.95em;
 }
 
 .action-grid,
@@ -467,9 +485,42 @@ h2 {
   border-color: #2563eb;
 }
 
+.install-bitrix-env-restore {
+  color: #a855f7;
+  border-color: #a855f7;
+}
+
 .install-git-install {
-  color: var(--ink);
-  border-color: var(--line);
+  color: #eab308;
+  border-color: #eab308;
+}
+
+.transfer-form {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.transfer-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+}
+
+.transfer-section h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.transfer-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .command-grid {
@@ -611,6 +662,46 @@ h2 {
   background: var(--terminal);
   border-radius: 0 0 8px 8px;
   font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+.output .ansi-bold {
+  font-weight: 700;
+}
+
+.output .ansi-black {
+  color: #111827;
+}
+
+.output .ansi-bright-black {
+  color: #6b7280;
+}
+
+.output .ansi-red {
+  color: #f87171;
+}
+
+.output .ansi-green {
+  color: #4ade80;
+}
+
+.output .ansi-yellow {
+  color: #facc15;
+}
+
+.output .ansi-blue {
+  color: #60a5fa;
+}
+
+.output .ansi-magenta {
+  color: #e879f9;
+}
+
+.output .ansi-cyan {
+  color: #22d3ee;
+}
+
+.output .ansi-white {
+  color: #f9fafb;
 }
 
 .terminal-modal {
@@ -765,7 +856,7 @@ h2 {
 
 .sftp-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(210px, auto);
   align-items: center;
   gap: 8px;
   min-height: 40px;
@@ -808,6 +899,16 @@ h2 {
 .sftp-view {
   color: var(--info);
   border-color: color-mix(in srgb, var(--info) 50%, var(--line));
+}
+
+.sftp-chmod {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 58%, var(--line));
+}
+
+.sftp-delete {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 58%, var(--line));
 }
 
 .sftp-editor-panel {

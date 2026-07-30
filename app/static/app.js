@@ -83,6 +83,81 @@ function setError(message) {
   els.errorBox.classList.toggle("hidden", !message);
 }
 
+function setOutputText(text) {
+  els.output.innerHTML = ansiToHtml(text || "");
+}
+
+function appendOutputText(text) {
+  els.output.insertAdjacentHTML("beforeend", ansiToHtml(text || ""));
+}
+
+function ansiToHtml(input) {
+  const text = String(input);
+  const colorMap = {
+    30: "ansi-black",
+    31: "ansi-red",
+    32: "ansi-green",
+    33: "ansi-yellow",
+    34: "ansi-blue",
+    35: "ansi-magenta",
+    36: "ansi-cyan",
+    37: "ansi-white",
+    90: "ansi-bright-black",
+    91: "ansi-red",
+    92: "ansi-green",
+    93: "ansi-yellow",
+    94: "ansi-blue",
+    95: "ansi-magenta",
+    96: "ansi-cyan",
+    97: "ansi-white",
+  };
+  let html = "";
+  let index = 0;
+  let classes = [];
+  const pattern = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]/g;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null) {
+    html += wrapAnsiText(escapeHtml(text.slice(index, match.index)), classes);
+    if (match[0].endsWith("m")) {
+      const codeText = match[0].slice(2, -1);
+      const codes = (codeText || "0").split(";").filter(Boolean).map(Number);
+      if (!codes.length) codes.push(0);
+      for (const code of codes) {
+        if (code === 0) {
+          classes = [];
+        } else if (code === 39) {
+          classes = classes.filter((item) => item === "ansi-bold");
+        } else if (code === 1) {
+          if (!classes.includes("ansi-bold")) classes.push("ansi-bold");
+        } else if (code === 22) {
+          classes = classes.filter((item) => item !== "ansi-bold");
+        } else if (colorMap[code]) {
+          classes = classes.filter((item) => item === "ansi-bold");
+          classes.push(colorMap[code]);
+        }
+      }
+    }
+    index = pattern.lastIndex;
+  }
+
+  html += wrapAnsiText(escapeHtml(text.slice(index)), classes);
+  return html;
+}
+
+function wrapAnsiText(text, classes) {
+  if (!text) return "";
+  return classes.length ? `<span class="${classes.join(" ")}">${text}</span>` : text;
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 async function loadState() {
   setError("");
   const res = await fetch("/api/state");
@@ -156,6 +231,10 @@ function renderCommands() {
 
     els.commands.append(details);
   }
+
+  const transferDetails = createDetails("category:transfer", "Перенос сайтов", "command-group");
+  transferDetails.append(renderTransferActions());
+  els.commands.append(transferDetails);
 }
 
 function createDetails(key, title, className) {
@@ -275,7 +354,7 @@ function openSshTerminal() {
 }
 
 function openHtopTerminal() {
-  openTerminalSession("htop -C", "htop");
+  openTerminalSession("htop", "htop");
 }
 
 async function openSftpBrowser() {
@@ -461,10 +540,101 @@ function installServiceOrder(byService) {
 }
 
 function installServiceLabel(service) {
-  if (service === "docker") return "Установить Docker";
-  if (service === "bitrix-env") return "Установить битрикс-окружение";
-  if (service === "git") return "Установить Git";
+  if (service === "docker") return "Docker";
+  if (service === "bitrix-env") return "Битрикс-окружение";
+  if (service === "git") return "Git";
   return service;
+}
+
+function renderTransferActions() {
+  const wrap = document.createElement("div");
+  wrap.className = "nested-groups";
+
+  const details = createDetails("transfer:modx", "ModX", "sub-command-group");
+  const form = document.createElement("form");
+  form.className = "transfer-form";
+
+  form.append(
+    renderTransferSection("Сайт", [
+      ["source_domain", "Prod домен", "site.ru", "text"],
+      ["target_domain", "Dev домен", "dev.site.ru", "text"],
+      ["source_path", "Путь сайта на prod", "/home/bitrix/ext_www/site.ru", "text"],
+      ["target_path", "Путь сайта на dev", "/home/bitrix/ext_www/dev.site.ru", "text"],
+    ]),
+    renderTransferSection("Prod SSH", [
+      ["prod.user", "SSH user", "root", "text"],
+      ["prod.host", "Prod host/IP", "prod.example.com", "text"],
+      ["prod.port", "Port", "22", "number"],
+      ["prod.password", "SSH password", "", "password"],
+    ]),
+    renderTransferSection("Prod БД", [
+      ["prod_db.host", "DB host", "localhost", "text"],
+      ["prod_db.name", "DB name", "", "text"],
+      ["prod_db.user", "DB user", "", "text"],
+      ["prod_db.password", "DB password", "", "password"],
+    ]),
+    renderTransferSection("Dev SSH", [
+      ["dev.user", "SSH user", "root", "text"],
+      ["dev.host", "Dev host/IP", "dev.example.com", "text"],
+      ["dev.port", "Port", "22", "number"],
+      ["dev.password", "SSH password", "", "password"],
+    ]),
+    renderTransferSection("Dev БД", [
+      ["dev_db.host", "DB host", "localhost", "text"],
+      ["dev_db.name", "DB name", "", "text"],
+      ["dev_db.user", "DB user", "", "text"],
+      ["dev_db.password", "DB password", "", "password"],
+    ]),
+  );
+
+  const actions = document.createElement("div");
+  actions.className = "transfer-actions";
+  const button = document.createElement("button");
+  button.type = "submit";
+  button.className = "run-btn";
+  button.textContent = "Перенести ModX";
+  button.disabled = state.running;
+  actions.append(button);
+  form.append(actions);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await runModxTransfer(form, button);
+  });
+
+  details.append(form);
+  wrap.append(details);
+  return wrap;
+}
+
+function renderTransferSection(title, fields) {
+  const section = document.createElement("section");
+  section.className = "transfer-section";
+
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  section.append(heading);
+
+  for (const [name, label, placeholder, type] of fields) {
+    const field = document.createElement("label");
+    field.className = "field";
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    const input = document.createElement("input");
+    input.name = name;
+    input.type = type;
+    input.placeholder = placeholder;
+    if (placeholder && ["root", "22", "localhost"].includes(placeholder)) {
+      input.value = placeholder;
+    }
+    if (!name.endsWith(".password")) {
+      input.required = true;
+    }
+    field.append(caption, input);
+    section.append(field);
+  }
+
+  return section;
 }
 
 function renderLogActions(commands) {
@@ -646,7 +816,7 @@ async function runCommand(command, paramsSource, button) {
   button.disabled = true;
   button.textContent = "Выполняется...";
   els.resultMeta.textContent = `${command.title} запущена`;
-  els.output.textContent = "";
+  setOutputText("");
   scrollOutputIntoView();
 
   try {
@@ -669,12 +839,12 @@ async function runCommand(command, paramsSource, button) {
     if (body.stdout) chunks.push(body.stdout.trimEnd());
     if (body.stderr) chunks.push("\n[stderr]\n" + body.stderr.trimEnd());
     if (!body.stdout && !body.stderr) chunks.push("(no output)");
-    els.output.textContent = chunks.join("\n");
+    setOutputText(chunks.join("\n"));
     els.output.scrollTop = els.output.scrollHeight;
     els.resultMeta.textContent = `exit ${body.exited} · ${body.duration}s · ${body.ok ? "ok" : "failed"}`;
   } catch (err) {
     setError(err.message);
-    els.output.textContent = err.stack || err.message;
+    setOutputText(err.stack || err.message);
     els.output.scrollTop = els.output.scrollHeight;
     scrollOutputIntoView();
     els.resultMeta.textContent = "Ошибка выполнения";
@@ -728,6 +898,93 @@ async function downloadCommand(command, button) {
     state.running = false;
     renderCommands();
   }
+}
+
+async function runModxTransfer(form, button) {
+  if (state.running) return;
+
+  state.running = true;
+  state.abortController = new AbortController();
+  setError("");
+  button.disabled = true;
+  button.textContent = "Перенос...";
+  els.stopBtn.classList.remove("hidden");
+  els.resultMeta.textContent = "Перенос ModX запущен";
+  setOutputText("");
+  scrollOutputIntoView();
+
+  try {
+    const res = await fetch("/api/transfer/modx", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(collectModxTransferPayload(form)),
+      signal: state.abortController.signal,
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || `Transfer failed: ${res.status}`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      appendOutputText(decoder.decode(value, { stream: true }));
+      els.output.scrollTop = els.output.scrollHeight;
+    }
+
+    els.resultMeta.textContent = "Перенос ModX завершен";
+  } catch (err) {
+    if (err.name === "AbortError") {
+      appendOutputText("\n[transfer stopped]\n");
+      els.resultMeta.textContent = "Перенос остановлен";
+    } else {
+      setError(err.message);
+      appendOutputText(`\n[error] ${err.message}\n`);
+      els.resultMeta.textContent = "Ошибка переноса";
+    }
+  } finally {
+    state.running = false;
+    state.abortController = null;
+    els.stopBtn.classList.add("hidden");
+    renderCommands();
+  }
+}
+
+function collectModxTransferPayload(form) {
+  const value = (name) => form.elements[name].value.trim();
+  return {
+    source_domain: value("source_domain"),
+    target_domain: value("target_domain"),
+    source_path: value("source_path"),
+    target_path: value("target_path"),
+    prod: {
+      user: value("prod.user"),
+      host: value("prod.host"),
+      port: Number.parseInt(value("prod.port") || "22", 10),
+      password: value("prod.password") || null,
+    },
+    dev: {
+      user: value("dev.user"),
+      host: value("dev.host"),
+      port: Number.parseInt(value("dev.port") || "22", 10),
+      password: value("dev.password") || null,
+    },
+    prod_db: {
+      host: value("prod_db.host"),
+      name: value("prod_db.name"),
+      user: value("prod_db.user"),
+      password: value("prod_db.password"),
+    },
+    dev_db: {
+      host: value("dev_db.host"),
+      name: value("dev_db.name"),
+      user: value("dev_db.user"),
+      password: value("dev_db.password"),
+    },
+  };
 }
 
 function filenameFromDisposition(header) {
@@ -820,10 +1077,23 @@ function renderSftpEntry(entry) {
   mode.textContent = entry.mode || "";
 
   if (entry.type === "dir") {
+    const actions = document.createElement("div");
+    actions.className = "sftp-editor-actions";
+
     const openBtn = sftpSmallButton("Открыть", "sftp-open");
     openBtn.addEventListener("click", () => loadSftpDir(entry.path));
+    actions.append(openBtn);
+
+    const chmodBtn = sftpSmallButton("Права", "sftp-chmod");
+    chmodBtn.addEventListener("click", () => chmodSftpPath(entry));
+    actions.append(chmodBtn);
+
+    const deleteBtn = sftpSmallButton("Удалить", "sftp-delete");
+    deleteBtn.addEventListener("click", () => deleteSftpPath(entry));
+    actions.append(deleteBtn);
+
     row.addEventListener("dblclick", () => loadSftpDir(entry.path));
-    row.append(name, size, mode, openBtn);
+    row.append(name, size, mode, actions);
     return row;
   }
 
@@ -833,6 +1103,14 @@ function renderSftpEntry(entry) {
   const downloadBtn = sftpSmallButton("Скачать", "download");
   downloadBtn.addEventListener("click", () => downloadSftpPath(entry.path));
   actions.append(downloadBtn);
+
+  const chmodBtn = sftpSmallButton("Права", "sftp-chmod");
+  chmodBtn.addEventListener("click", () => chmodSftpPath(entry));
+  actions.append(chmodBtn);
+
+  const deleteBtn = sftpSmallButton("Удалить", "sftp-delete");
+  deleteBtn.addEventListener("click", () => deleteSftpPath(entry));
+  actions.append(deleteBtn);
 
   if (entry.viewable) {
     const viewBtn = sftpSmallButton("Открыть", "sftp-view");
@@ -929,6 +1207,69 @@ async function downloadSftpPath(path) {
   }
 }
 
+async function deleteSftpPath(entry) {
+  if (state.sftpBusy) return;
+  const isDir = entry.type === "dir";
+  const message = isDir
+    ? `Удалить пустую директорию?\n${entry.path}`
+    : `Удалить файл?\n${entry.path}`;
+  if (!window.confirm(message)) return;
+
+  state.sftpBusy = true;
+  setError("");
+
+  try {
+    await sftpJson("/api/sftp/delete", { path: entry.path });
+    if (state.sftpSelectedPath === entry.path) {
+      clearSftpEditor("Выберите файл для просмотра или скачивания");
+    }
+    state.sftpBusy = false;
+    await loadSftpDir(state.sftpPath);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    state.sftpBusy = false;
+  }
+}
+
+async function chmodSftpPath(entry) {
+  if (state.sftpBusy) return;
+  const currentMode = modeToOctal(entry.mode);
+  const mode = window.prompt(`Новые права для ${entry.path}`, currentMode || "644");
+  if (mode === null) return;
+  const normalized = mode.trim();
+  if (!/^[0-7]{3,4}$/.test(normalized)) {
+    setError("Права нужно указать octal-числом, например 644 или 0755");
+    return;
+  }
+
+  state.sftpBusy = true;
+  setError("");
+
+  try {
+    await sftpJson("/api/sftp/chmod", { path: entry.path, mode: normalized });
+    state.sftpBusy = false;
+    await loadSftpDir(state.sftpPath);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    state.sftpBusy = false;
+  }
+}
+
+function modeToOctal(modeText) {
+  if (!modeText || modeText.length < 10) return "";
+  const bits = modeText.slice(1, 10);
+  const groups = [bits.slice(0, 3), bits.slice(3, 6), bits.slice(6, 9)];
+  return groups.map((group) => {
+    let value = 0;
+    if (group[0] === "r") value += 4;
+    if (group[1] === "w") value += 2;
+    if (group[2] && group[2] !== "-") value += 1;
+    return String(value);
+  }).join("");
+}
+
 function clearSftpEditor(message) {
   state.sftpSelectedPath = "";
   els.sftpFileTitle.textContent = "Файл не выбран";
@@ -976,9 +1317,10 @@ async function runStreamingCommand(command, paramsSource, button) {
   setError("");
   els.stopBtn.classList.remove("hidden");
   button.disabled = true;
-  button.textContent = "Мониторинг...";
+  const isMonitoring = command.category === "logs";
+  button.textContent = isMonitoring ? "Мониторинг..." : "Выполняется...";
   els.resultMeta.textContent = `${command.title} запущена`;
-  els.output.textContent = "";
+  setOutputText("");
   scrollOutputIntoView();
 
   try {
@@ -1003,19 +1345,19 @@ async function runStreamingCommand(command, paramsSource, button) {
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      els.output.textContent += decoder.decode(value, { stream: true });
+      appendOutputText(decoder.decode(value, { stream: true }));
       els.output.scrollTop = els.output.scrollHeight;
     }
 
-    els.resultMeta.textContent = "Мониторинг завершен";
+    els.resultMeta.textContent = isMonitoring ? "Мониторинг завершен" : "Выполнение завершено";
   } catch (err) {
     if (err.name === "AbortError") {
-      els.resultMeta.textContent = "Мониторинг остановлен";
-      els.output.textContent += "\n[monitoring stopped]\n";
+      els.resultMeta.textContent = isMonitoring ? "Мониторинг остановлен" : "Выполнение остановлено";
+      appendOutputText(isMonitoring ? "\n[monitoring stopped]\n" : "\n[command stopped]\n");
     } else {
       setError(err.message);
-      els.output.textContent += `\n[error] ${err.message}\n`;
-      els.resultMeta.textContent = "Ошибка мониторинга";
+      appendOutputText(`\n[error] ${err.message}\n`);
+      els.resultMeta.textContent = isMonitoring ? "Ошибка мониторинга" : "Ошибка выполнения";
     }
   } finally {
     state.running = false;
@@ -1105,7 +1447,7 @@ async function activateOneTimeServer() {
 }
 
 els.clearBtn.addEventListener("click", () => {
-  els.output.textContent = "Готово к запуску.";
+  setOutputText("Готово к запуску.");
   els.resultMeta.textContent = "Команда еще не запускалась";
 });
 

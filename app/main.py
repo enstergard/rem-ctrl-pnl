@@ -19,6 +19,8 @@ from starlette.concurrency import run_in_threadpool
 from app.config import AppConfig, ConfigError, Server, load_config, public_config
 from app.ssh_runner import (
     PasswordRequiredError,
+    chmod_remote_path,
+    delete_remote_path,
     download_remote_file,
     download_remote_path,
     list_remote_dir,
@@ -28,6 +30,7 @@ from app.ssh_runner import (
     test_remote_connection,
     write_remote_text_file,
 )
+from app.transfer_modx import stream_modx_transfer
 
 
 app = FastAPI(title="rem-ctrl", version="0.1.0")
@@ -57,6 +60,28 @@ class SftpRequest(BaseModel):
 
 class SftpWriteRequest(SftpRequest):
     content: str = Field(max_length=1_048_576)
+
+
+class SftpChmodRequest(SftpRequest):
+    mode: str = Field(min_length=3, max_length=4, pattern="^[0-7]{3,4}$")
+
+
+class ModxDb(BaseModel):
+    host: str = Field(default="localhost", min_length=1, max_length=255)
+    name: str = Field(min_length=1, max_length=128)
+    user: str = Field(min_length=1, max_length=128)
+    password: str = Field(default="", max_length=4096)
+
+
+class ModxTransferRequest(BaseModel):
+    source_domain: str = Field(min_length=1, max_length=255)
+    target_domain: str = Field(min_length=1, max_length=255)
+    source_path: str = Field(min_length=1, max_length=4096)
+    target_path: str = Field(min_length=1, max_length=4096)
+    prod: OneTimeServer
+    dev: OneTimeServer
+    prod_db: ModxDb
+    dev_db: ModxDb
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -217,18 +242,54 @@ async def sftp_write(payload: SftpWriteRequest) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.post("/api/sftp/delete")
+async def sftp_delete(payload: SftpRequest) -> dict[str, Any]:
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(delete_remote_path, config, server, payload.path)
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/sftp/chmod")
+async def sftp_chmod(payload: SftpChmodRequest) -> dict[str, Any]:
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(chmod_remote_path, config, server, payload.path, payload.mode)
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/transfer/modx")
+async def transfer_modx(payload: ModxTransferRequest) -> StreamingResponse:
+    try:
+        config = load_config()
+        return StreamingResponse(
+            stream_modx_transfer(config, payload.model_dump()),
+            media_type="text/plain; charset=utf-8",
+        )
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.websocket("/ws/ssh-terminal")
 async def ssh_terminal(
     websocket: WebSocket,
     host: str,
     user: str,
     port: int = 22,
-    command: str = "htop -C",
+    command: str = "htop",
     password: str | None = None,
 ) -> None:
     await websocket.accept()
 
-    if command not in {"htop -C", "shell"}:
+    if command not in {"htop", "shell"}:
         await websocket.send_text("Command is not allowed\r\n")
         await websocket.close()
         return
