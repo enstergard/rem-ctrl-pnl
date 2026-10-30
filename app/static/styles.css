@@ -490,6 +490,11 @@ h2 {
   border-color: #a855f7;
 }
 
+.install-bitrix-env-devset {
+  color: #f97316;
+  border-color: #f97316;
+}
+
 .install-git-install {
   color: #eab308;
   border-color: #eab308;

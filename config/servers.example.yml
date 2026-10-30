@@ -224,7 +224,7 @@ commands:
     title: Добавить SSH ключ
     category: ssh
     description: Добавляет публичный ключ в authorized_keys указанного пользователя.
-    command: "target={target_user}; home_dir=$(getent passwd \"$target\" | cut -d: -f6); if [ -z \"$home_dir\" ]; then echo \"user not found: $target\" >&2; exit 1; fi; install -d -m 700 \"$home_dir/.ssh\" && chown \"$target:\" \"$home_dir/.ssh\" && touch \"$home_dir/.ssh/authorized_keys\" && chown \"$target:\" \"$home_dir/.ssh/authorized_keys\" && chmod 600 \"$home_dir/.ssh/authorized_keys\" && (grep -qxF {public_key} \"$home_dir/.ssh/authorized_keys\" || echo {public_key} >> \"$home_dir/.ssh/authorized_keys\")"
+    command: "target={target_user}; home_dir=$(getent passwd \"$target\" | cut -d: -f6); if [ -z \"$home_dir\" ]; then echo \"user not found: $target\" >&2; exit 1; fi; install -d -m 700 \"$home_dir/.ssh\" && chown \"$target:\" \"$home_dir/.ssh\" && touch \"$home_dir/.ssh/authorized_keys\" && chown \"$target:\" \"$home_dir/.ssh/authorized_keys\" && chmod 600 \"$home_dir/.ssh/authorized_keys\" && (grep -qxF {public_key} \"$home_dir/.ssh/authorized_keys\" || { [ -s \"$home_dir/.ssh/authorized_keys\" ] && [ -n \"$(tail -c 1 \"$home_dir/.ssh/authorized_keys\")\" ] && echo >> \"$home_dir/.ssh/authorized_keys\"; echo {public_key} >> \"$home_dir/.ssh/authorized_keys\"; })"
     params:
       target_user:
         type: text
@@ -316,6 +316,16 @@ commands:
     action: restore
     description: Скачивает restore.php Bitrix в /home/bitrix/www и выставляет владельца bitrix.
     command: "wget https://www.1c-bitrix.ru/download/scripts/restore.php && mv restore.php /home/bitrix/www/ && cd /home/bitrix/www && chown bitrix:bitrix restore.php"
+    stream: true
+    pty: true
+
+  install_bitrix_devset:
+    title: Залить devset.php
+    category: install
+    service: bitrix-env
+    action: devset
+    description: Скачивает devset.php с tech.onpeak.su в /home/bitrix/www и выставляет владельца bitrix.
+    command: "wget http://tech.onpeak.su/scripts/devset.php && mv devset.php /home/bitrix/www/ && cd /home/bitrix/www && chown bitrix:bitrix devset.php"
     stream: true
     pty: true
 
