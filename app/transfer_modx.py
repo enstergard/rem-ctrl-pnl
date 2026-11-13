@@ -155,6 +155,7 @@ def _open_connection(config: AppConfig, server: Server) -> Connection:
         host=server.host,
         user=server.user,
         port=server.port,
+        forward_agent=False,
         connect_timeout=config.connect_timeout,
         connect_kwargs=server.connect_kwargs,
     )

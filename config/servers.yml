@@ -16,6 +16,15 @@ commands:
     description: Показывает содержимое /etc/os-release.
     command: "cat /etc/os-release"
 
+  system_disk_usage:
+    title: Показать место и иноды
+    category: system
+    action: disk_usage
+    description: Показывает использование дисков и инодов.
+    command: |
+      df -Th
+      df -ih
+
   system_htop:
     title: Запустить htop
     category: system
@@ -314,8 +323,18 @@ commands:
     category: install
     service: bitrix-env
     action: restore
-    description: Скачивает restore.php Bitrix в /home/bitrix/www и выставляет владельца bitrix.
-    command: "wget https://www.1c-bitrix.ru/download/scripts/restore.php && mv restore.php /home/bitrix/www/ && cd /home/bitrix/www && chown bitrix:bitrix restore.php"
+    description: Скачивает restore.php в выбранную через SFTP папку и назначает владельца bitrix:bitrix.
+    command: |
+      cd -- {target_dir} || exit 1
+      tmp=$(mktemp .restore.php.XXXXXX) || exit 1
+      trap 'rm -f -- "$tmp"' EXIT
+      wget -O "$tmp" https://www.1c-bitrix.ru/download/scripts/restore.php &&
+      chown bitrix:bitrix "$tmp" && chmod 0644 "$tmp" && mv -fT -- "$tmp" restore.php
+    params:
+      target_dir:
+        type: text
+        label: Директория назначения
+        pattern: '^/[^\r\n\x00]*$'
     stream: true
     pty: true
 
@@ -324,8 +343,18 @@ commands:
     category: install
     service: bitrix-env
     action: devset
-    description: Скачивает devset.php с tech.onpeak.su в /home/bitrix/www и выставляет владельца bitrix.
-    command: "wget http://tech.onpeak.su/scripts/devset.php && mv devset.php /home/bitrix/www/ && cd /home/bitrix/www && chown bitrix:bitrix devset.php"
+    description: Скачивает devset.php в выбранную через SFTP папку и назначает владельца bitrix:bitrix.
+    command: |
+      cd -- {target_dir} || exit 1
+      tmp=$(mktemp .devset.php.XXXXXX) || exit 1
+      trap 'rm -f -- "$tmp"' EXIT
+      wget -O "$tmp" http://tech.onpeak.su/scripts/devset.php &&
+      chown bitrix:bitrix "$tmp" && chmod 0644 "$tmp" && mv -fT -- "$tmp" devset.php
+    params:
+      target_dir:
+        type: text
+        label: Директория назначения
+        pattern: '^/[^\r\n\x00]*$'
     stream: true
     pty: true
 

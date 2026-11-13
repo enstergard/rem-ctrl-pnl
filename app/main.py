@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import json
 import os
 from typing import Any
 
 from fabric import Connection
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse
 from fastapi.responses import StreamingResponse
@@ -28,9 +29,18 @@ from app.ssh_runner import (
     run_remote_command,
     stream_remote_command,
     test_remote_connection,
+    transfer_remote_paths,
     write_remote_text_file,
 )
 from app.transfer_modx import stream_modx_transfer
+from app.ssh_auth import check_ssh_auth, set_ssh_password_auth
+from app.docker_manager import (
+    docker_container_action,
+    docker_system_command,
+    list_docker_containers,
+    prepare_docker_shell,
+    stream_docker_logs,
+)
 
 
 app = FastAPI(title="rem-ctrl", version="0.1.0")
@@ -52,10 +62,17 @@ class RunRequest(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
-class SftpRequest(BaseModel):
+class ConnectionRequest(BaseModel):
     server_id: str | None = Field(default=None, min_length=1)
     one_time_server: OneTimeServer | None = None
+
+
+class SftpRequest(ConnectionRequest):
     path: str = Field(default="/", min_length=1, max_length=4096)
+
+
+class SshPasswordAuthRequest(ConnectionRequest):
+    enabled: bool = Field(strict=True)
 
 
 class SftpWriteRequest(SftpRequest):
@@ -64,6 +81,27 @@ class SftpWriteRequest(SftpRequest):
 
 class SftpChmodRequest(SftpRequest):
     mode: str = Field(min_length=3, max_length=4, pattern="^[0-7]{3,4}$")
+
+
+class SftpTransferRequest(BaseModel):
+    source: OneTimeServer
+    dest: OneTimeServer
+    paths: list[str] = Field(min_length=1, max_length=200)
+    dest_dir: str = Field(default="/", min_length=1, max_length=4096)
+    overwrite: bool = False
+
+
+class DockerContainerRequest(ConnectionRequest):
+    container_id: str = Field(pattern="^[0-9a-fA-F]{12,64}$")
+
+
+class DockerActionRequest(DockerContainerRequest):
+    action: str = Field(pattern="^(start|stop|restart)$")
+
+
+class DockerSystemRequest(ConnectionRequest):
+    action: str = Field(pattern="^(networks|images|volumes|disk_usage|prune|prune_volumes)$")
+    confirmed: bool = False
 
 
 class ModxDb(BaseModel):
@@ -266,6 +304,106 @@ async def sftp_chmod(payload: SftpChmodRequest) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.post("/api/sftp/transfer")
+async def sftp_transfer(payload: SftpTransferRequest) -> StreamingResponse:
+    try:
+        config = load_config()
+        source = _one_time_server(payload.source)
+        dest = _one_time_server(payload.dest)
+        return StreamingResponse(
+            transfer_remote_paths(
+                config,
+                source,
+                dest,
+                list(payload.paths),
+                payload.dest_dir,
+                payload.overwrite,
+            ),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/ssh/auth/check")
+async def ssh_auth_check(payload: ConnectionRequest, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(check_ssh_auth, config, server)
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/ssh/auth/password")
+async def ssh_auth_password(payload: SshPasswordAuthRequest) -> dict[str, Any]:
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(set_ssh_password_auth, config, server, payload.enabled)
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/docker/list")
+async def docker_list(payload: ConnectionRequest, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(list_docker_containers, config, server)
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/docker/action")
+async def docker_action(payload: DockerActionRequest) -> dict[str, Any]:
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(docker_container_action, config, server, payload.container_id, payload.action)
+    except (ConfigError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/docker/system")
+async def docker_system(payload: DockerSystemRequest) -> dict[str, Any]:
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return await run_in_threadpool(docker_system_command, config, server, payload.action, payload.confirmed)
+    except (ConfigError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/docker/logs")
+async def docker_logs(payload: DockerContainerRequest) -> StreamingResponse:
+    try:
+        config = load_config()
+        server = _resolve_sftp_server(config, payload)
+        return StreamingResponse(
+            stream_docker_logs(config, server, payload.container_id),
+            media_type="text/plain; charset=utf-8",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/transfer/modx")
 async def transfer_modx(payload: ModxTransferRequest) -> StreamingResponse:
     try:
@@ -286,15 +424,23 @@ async def ssh_terminal(
     port: int = 22,
     command: str = "htop",
     password: str | None = None,
+    container_id: str | None = None,
 ) -> None:
     await websocket.accept()
 
-    if command not in {"htop", "shell"}:
+    if command not in {"htop", "shell", "docker_shell"}:
         await websocket.send_text("Command is not allowed\r\n")
         await websocket.close()
         return
 
-    config = load_config()
+    if command == "docker_shell":
+        try:
+            DockerContainerRequest(container_id=container_id)
+        except ValueError:
+            await websocket.send_text("Некорректный идентификатор Docker-контейнера\r\n")
+            await websocket.close(code=1008)
+            return
+
     server = Server(
         id="terminal",
         name=f"{user}@{host}",
@@ -305,69 +451,97 @@ async def ssh_terminal(
     )
     connection: Connection | None = None
     channel = None
+    tasks = []
 
     try:
+        config = load_config()
         connection = Connection(
             host=server.host,
             user=server.user,
             port=server.port,
+            forward_agent=False,
             connect_timeout=config.connect_timeout,
             connect_kwargs=server.connect_kwargs,
         )
         await asyncio.to_thread(connection.open)
+        remote_command = command
+        if command == "docker_shell":
+            await websocket.send_text("[Docker] Проверяю состояние контейнера и наличие оболочки...\r\n")
+            remote_command = await asyncio.to_thread(prepare_docker_shell, connection, server, container_id)
+            await websocket.send_text(f"$ {remote_command}\r\n\r\n")
         transport = connection.client.get_transport()
         if transport is None:
             await websocket.send_text("SSH transport is not available\r\n")
             return
 
-        channel = transport.open_session()
-        channel.get_pty(term="xterm-256color", width=120, height=34)
+        channel = await asyncio.to_thread(transport.open_session)
+        await asyncio.to_thread(channel.get_pty, term="xterm-256color", width=120, height=34)
         if command == "shell":
-            channel.invoke_shell()
+            await asyncio.to_thread(channel.invoke_shell)
         else:
-            channel.exec_command(command)
+            await asyncio.to_thread(channel.exec_command, remote_command)
 
         async def read_channel() -> None:
-            while channel and not channel.closed:
+            stdout_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            stderr_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            while True:
                 sent = False
                 if channel.recv_ready():
-                    data = channel.recv(8192).decode("utf-8", errors="replace")
+                    data = stdout_decoder.decode(channel.recv(8192))
                     await websocket.send_text(data)
                     sent = True
                 if channel.recv_stderr_ready():
-                    data = channel.recv_stderr(8192).decode("utf-8", errors="replace")
+                    data = stderr_decoder.decode(channel.recv_stderr(8192))
                     await websocket.send_text(data)
                     sent = True
-                if channel.exit_status_ready():
-                    while channel.recv_ready():
-                        data = channel.recv(8192).decode("utf-8", errors="replace")
-                        await websocket.send_text(data)
+                if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
+                    tail = stdout_decoder.decode(b"", final=True) + stderr_decoder.decode(b"", final=True)
+                    if tail:
+                        await websocket.send_text(tail)
+                    await websocket.send_text(f"\r\n[exit {channel.recv_exit_status()}]\r\n")
+                    return
+                if channel.closed and not sent:
                     return
                 if not sent:
                     await asyncio.sleep(0.03)
 
-        reader = asyncio.create_task(read_channel())
-        try:
+        async def receive_input() -> None:
             while True:
                 raw = await websocket.receive_text()
                 try:
                     message = json.loads(raw)
                 except json.JSONDecodeError:
                     message = {"type": "input", "data": raw}
+                if not isinstance(message, dict):
+                    continue
 
                 if message.get("type") == "resize":
-                    cols = int(message.get("cols") or 120)
-                    rows = int(message.get("rows") or 34)
-                    channel.resize_pty(width=cols, height=rows)
+                    try:
+                        cols = max(1, min(1000, int(message.get("cols") or 120)))
+                        rows = max(1, min(500, int(message.get("rows") or 34)))
+                    except (TypeError, ValueError):
+                        continue
+                    await asyncio.to_thread(channel.resize_pty, width=cols, height=rows)
                 elif message.get("type") == "input":
-                    channel.send(str(message.get("data") or ""))
-        except WebSocketDisconnect:
-            pass
-        finally:
-            reader.cancel()
+                    await asyncio.to_thread(channel.sendall, str(message.get("data") or ""))
+
+        tasks = [asyncio.create_task(read_channel()), asyncio.create_task(receive_input())]
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    except WebSocketDisconnect:
+        pass
     except Exception as exc:
-        await websocket.send_text(f"\r\n[error] {exc}\r\n")
+        try:
+            await websocket.send_text(f"\r\n[error] {exc}\r\n")
+        except (RuntimeError, WebSocketDisconnect):
+            pass
     finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         if channel is not None:
             channel.close()
         if connection is not None:
@@ -406,7 +580,7 @@ def _one_time_server(server: OneTimeServer) -> Server:
     )
 
 
-def _resolve_sftp_server(config: AppConfig, payload: SftpRequest) -> Server:
+def _resolve_sftp_server(config: AppConfig, payload: ConnectionRequest) -> Server:
     run_payload = RunRequest(
         server_id=payload.server_id,
         one_time_server=payload.one_time_server,
