@@ -7,10 +7,12 @@ const state = {
   running: false,
   abortController: null,
   openDetails: new Set(),
+  nvmInputs: { a: {}, b: {} },
   sftpPath: "/",
   sftpParent: "/",
   sftpSelectedPath: "",
   sftpBusy: false,
+  sftpDownloadController: null,
   sftpDirectorySelection: null,
   sftpDirectoryReady: false,
   sftpGeneration: 0,
@@ -85,6 +87,12 @@ const els = {
   sftpFileTitle: document.querySelector("#sftpFileTitle"),
   sftpFileMeta: document.querySelector("#sftpFileMeta"),
   sftpDownloadBtn: document.querySelector("#sftpDownloadBtn"),
+  sftpDownloadProgress: document.querySelector("#sftpDownloadProgress"),
+  sftpDownloadName: document.querySelector("#sftpDownloadName"),
+  sftpDownloadBar: document.querySelector("#sftpDownloadBar"),
+  sftpDownloadStatus: document.querySelector("#sftpDownloadStatus"),
+  sftpDownloadCancel: document.querySelector("#sftpDownloadCancel"),
+  sftpDownloadDismiss: document.querySelector("#sftpDownloadDismiss"),
   sftpSaveBtn: document.querySelector("#sftpSaveBtn"),
   sftpCloseFileBtn: document.querySelector("#sftpCloseFileBtn"),
   sftpEditor: document.querySelector("#sftpEditor"),
@@ -525,24 +533,32 @@ function restoreSftp() {
   els.sftpModal.classList.remove("hidden");
 }
 
+const bitrixSiteTargets = new Map([
+  ["restore", { file: "restore.php", button: "Загрузить сюда" }],
+  ["devset", { file: "devset.php", button: "Загрузить сюда" }],
+  ["valkey", { file: "bitrix/.settings_extra.php", button: "Настроить Valkey", settings: true }],
+  ["memcached", { file: "bitrix/.settings_extra.php", button: "Включить Memcached", settings: true }],
+]);
+
 async function openSftpBrowser(slot = "a", directoryCommand = null) {
   if (state.sftpBusy) return;
   if (!hasRunnableTarget(slot)) return;
 
   const target = collectOneTimeServer({ silent: true, slot });
+  const destination = directoryCommand ? bitrixSiteTargets.get(directoryCommand.action) : null;
   state.sftpGeneration++;
-  state.sftpDirectorySelection = directoryCommand ? { command: directoryCommand, slot, target } : null;
+  state.sftpDirectorySelection = destination ? { command: directoryCommand, destination, slot, target } : null;
   state.sftpDirectoryReady = false;
   state.sftpEntries = [];
-  els.sftpModal.classList.toggle("directory-picker", Boolean(directoryCommand));
-  els.sftpSelectionBar.classList.toggle("hidden", !directoryCommand);
-  els.sftpTitle.textContent = directoryCommand ? `${directoryCommand.title} — выбор папки` : "SFTP";
-  els.sftpConfirmDirectoryBtn.textContent = "Загрузить в эту папку";
+  els.sftpModal.classList.toggle("directory-picker", Boolean(destination));
+  els.sftpSelectionBar.classList.toggle("hidden", !destination);
+  els.sftpTitle.textContent = destination ? "Корень сайта" : "SFTP";
+  els.sftpConfirmDirectoryBtn.textContent = destination?.button || "Выбрать";
   els.sftpConfirmDirectoryBtn.disabled = true;
   els.sftpSelectionStatus.textContent = "";
   setError("");
   state.sftpMeta = `${target.user}@${target.host}:${target.port}`;
-  state.sftpPath = "/";
+  state.sftpPath = destination ? "/home/bitrix/www" : "/";
   state.sftpParent = "/";
   state.sftpSlot = slot;
   clearSftpEditor("Выберите файл для просмотра или скачивания");
@@ -550,7 +566,7 @@ async function openSftpBrowser(slot = "a", directoryCommand = null) {
   els.sftpPathInput.value = state.sftpPath;
   els.sftpMinimizedBanner.classList.add("hidden");
   els.sftpModal.classList.remove("hidden");
-  await loadSftpDir(state.sftpPath);
+  await loadSftpDir(state.sftpPath, destination ? "/" : null);
 }
 
 function closeSftpBrowser() {
@@ -569,13 +585,13 @@ async function confirmSftpDirectory() {
   if (!selection || state.sftpBusy || !state.sftpDirectoryReady || slotRunning(selection.slot)) return;
   if (!hasRunnableTarget(selection.slot)
       || JSON.stringify(selection.target) !== JSON.stringify(collectOneTimeServer({ silent: true, slot: selection.slot }))) {
-    els.sftpSelectionStatus.textContent = "Подключение изменилось. Закройте выбор папки и нажмите кнопку загрузки заново.";
+    els.sftpSelectionStatus.textContent = "Подключение изменилось. Откройте выбор корня сайта заново.";
     return;
   }
-  const filename = selection.command.action === "restore" ? "restore.php" : "devset.php";
+  const { file, settings } = selection.destination;
   const path = state.sftpPath;
-  if (state.sftpEntries.some((entry) => entry.name === filename)
-      && !window.confirm(`Заменить существующий файл ${path.replace(/\/$/, "")}/${filename}?`)) return;
+  if (!settings && state.sftpEntries.some((entry) => entry.name === file)
+      && !window.confirm(`Заменить существующий файл ${path.replace(/\/$/, "")}/${file}?`)) return;
   const button = els.sftpConfirmDirectoryBtn;
   closeSftpBrowser();
   await runCommand(selection.command, { target_dir: path }, button, selection.slot);
@@ -730,6 +746,12 @@ function renderInstallActions(commands, slot) {
   for (const service of installServiceOrder(byService)) {
     const serviceCommands = byService.get(service) || [];
     const details = createDetails(`install:${service}`, installServiceLabel(service), "sub-command-group", slot);
+    if (service === "nvm") {
+      details.classList.add("nvm-group");
+      details.append(renderNvmActions(serviceCommands, slot));
+      wrap.append(details);
+      continue;
+    }
     const grid = document.createElement("div");
     grid.className = "install-action-grid";
 
@@ -740,7 +762,7 @@ function renderInstallActions(commands, slot) {
       button.textContent = command.title;
       button.disabled = slotRunning(slot);
       button.addEventListener("click", () => {
-        if (command.service === "bitrix-env" && ["restore", "devset"].includes(command.action)) {
+        if (command.service === "bitrix-env" && bitrixSiteTargets.has(command.action)) {
           return openSftpBrowser(slot, command);
         } else {
           runCommand(command, {}, button, slot);
@@ -756,8 +778,65 @@ function renderInstallActions(commands, slot) {
   return wrap;
 }
 
+function renderNvmActions(commands, slot) {
+  const grid = document.createElement("div");
+  grid.className = "install-action-grid nvm-actions";
+  const draft = state.nvmInputs[slot];
+
+  function addField(container, name, schema, placeholder) {
+    const field = renderParam(name, { ...schema, default: draft[name] });
+    const input = field.querySelector("input");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = placeholder;
+    input.required = true;
+    input.disabled = slotRunning(slot);
+    input.addEventListener("input", () => { draft[name] = input.value; });
+    container.append(field);
+    return input;
+  }
+
+  const userRow = document.createElement("div");
+  userRow.className = "nvm-target";
+  const user = addField(userRow, "target_user", commands[0].params.target_user, "Например, bitrix");
+  grid.append(userRow);
+  for (const command of commands) {
+    let container = grid;
+    let version = null;
+    if (command.params.version) {
+      container = document.createElement("div");
+      container.className = "nvm-version";
+      version = addField(container, "version", command.params.version, "Например, 22 или lts/*");
+      grid.append(container);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `install-btn ${command.action === "versions" ? "action-status" : "action-start"}`;
+    button.textContent = command.title;
+    button.disabled = slotRunning(slot);
+    button.addEventListener("click", () => {
+      if (!hasRunnableTarget(slot)) return;
+      if (!user.value.trim()) {
+        user.value = "";
+        user.reportValidity();
+        return;
+      }
+      if (version && !version.value.trim()) {
+        version.value = "";
+        version.reportValidity();
+        return;
+      }
+      const params = { target_user: user.value.trim() };
+      if (version) params.version = version.value.trim();
+      return runCommand(command, params, button, slot);
+    });
+    container.append(button);
+  }
+  return grid;
+}
+
 function installServiceOrder(byService) {
-  const preferred = ["docker", "bitrix-env", "git"];
+  const preferred = ["docker", "bitrix-env", "git", "nvm"];
   const present = [...byService.keys()];
   return [
     ...preferred.filter((service) => byService.has(service)),
@@ -769,6 +848,7 @@ function installServiceLabel(service) {
   if (service === "docker") return "Docker";
   if (service === "bitrix-env") return "Битрикс-окружение";
   if (service === "git") return "Git";
+  if (service === "nvm") return "NVM";
   return service;
 }
 
@@ -1227,25 +1307,39 @@ function filenameFromDisposition(header) {
   return plain ? plain[1] : "";
 }
 
-async function loadSftpDir(path) {
+async function loadSftpDir(path, fallbackPath = null) {
   if (state.sftpBusy) return;
   const generation = state.sftpGeneration;
   state.sftpBusy = true;
   state.sftpDirectoryReady = false;
+  els.sftpPathInput.disabled = true;
+  els.sftpGoBtn.disabled = true;
+  els.sftpUpBtn.disabled = true;
   els.sftpConfirmDirectoryBtn.disabled = true;
   els.sftpSelectionStatus.textContent = "Загрузка директории...";
   renderSftpLoading("Загрузка...");
 
   try {
-    const data = await sftpJson("/api/sftp/list", { path });
+    const data = await sftpJson("/api/sftp/list", { path }).catch((error) => {
+      if (!fallbackPath || generation !== state.sftpGeneration) throw error;
+      return sftpJson("/api/sftp/list", { path: fallbackPath });
+    });
     if (generation !== state.sftpGeneration) return;
     state.sftpPath = data.path;
     state.sftpParent = data.parent;
     els.sftpPathInput.value = data.path;
     state.sftpEntries = data.entries || [];
-    state.sftpDirectoryReady = true;
-    els.sftpSelectionStatus.textContent = `Папка: ${data.path} · владелец файла: bitrix:bitrix`;
-    renderSftpEntries(data.entries || []);
+    const destination = state.sftpDirectorySelection?.destination;
+    state.sftpDirectoryReady = !destination?.settings || state.sftpEntries.some(
+      (entry) => entry.name === "bitrix" && (entry.type === "dir" || entry.type === "link"),
+    );
+    if (destination) {
+      const filePath = `${data.path.replace(/\/$/, "")}/${destination.file}`;
+      els.sftpSelectionStatus.textContent = state.sftpDirectoryReady
+        ? `Файл назначения: ${filePath}`
+        : "Выберите корень сайта, в котором есть каталог bitrix.";
+    }
+    renderSftpEntries(state.sftpEntries);
   } catch (err) {
     if (generation !== state.sftpGeneration) return;
     els.sftpSelectionStatus.textContent = err.message;
@@ -1254,6 +1348,9 @@ async function loadSftpDir(path) {
   } finally {
     if (generation === state.sftpGeneration) {
       state.sftpBusy = false;
+      els.sftpPathInput.disabled = false;
+      els.sftpGoBtn.disabled = false;
+      els.sftpUpBtn.disabled = state.sftpPath === "/";
       els.sftpConfirmDirectoryBtn.disabled = !state.sftpDirectoryReady;
     }
   }
@@ -1288,6 +1385,10 @@ function renderSftpEntries(entries) {
   els.sftpList.replaceChildren(...rows);
 }
 
+function openSftpParent() {
+  if (state.sftpPath !== "/") return loadSftpDir(state.sftpParent || "/");
+}
+
 function renderSftpParentRow() {
   const row = document.createElement("div");
   row.className = "sftp-row";
@@ -1296,8 +1397,8 @@ function renderSftpParentRow() {
   name.textContent = "../";
 
   const openBtn = sftpSmallButton("Открыть", "sftp-open");
-  openBtn.addEventListener("click", () => loadSftpDir(state.sftpParent || "/"));
-  row.addEventListener("dblclick", () => loadSftpDir(state.sftpParent || "/"));
+  openBtn.addEventListener("click", openSftpParent);
+  row.addEventListener("dblclick", openSftpParent);
 
   row.append(name, document.createElement("span"), document.createElement("span"), document.createElement("span"), openBtn);
   return row;
@@ -1442,31 +1543,122 @@ async function saveSftpFile() {
   }
 }
 
-async function downloadSftpPath(path) {
-  if (state.sftpBusy) return;
-  state.sftpBusy = true;
-  setError("");
+function downloadSftpPath(path) {
+  const slot = state.sftpSlot || "a";
+  if (!state.sftpBusy && hasRunnableTarget(slot)) {
+    return downloadSftpFile(collectOneTimeServer({ silent: false, slot }), path);
+  }
+}
+
+async function downloadSftpFile(target, path) {
+  if (state.sftpDownloadController) return;
+  const panel = els.sftpDownloadProgress;
+  const bar = els.sftpDownloadBar;
+  const status = els.sftpDownloadStatus;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const suggestedName = `${target.host}-${path.split("/").pop() || "download"}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+  state.sftpDownloadController = controller;
+  panel.classList.remove("hidden");
+  panel.dataset.status = "active";
+  els.sftpDownloadName.textContent = suggestedName;
+  els.sftpDownloadName.title = suggestedName;
+  els.sftpDownloadCancel.classList.remove("hidden");
+  els.sftpDownloadCancel.disabled = false;
+  els.sftpDownloadDismiss.classList.add("hidden");
+  bar.classList.remove("hidden");
+  bar.removeAttribute("value");
+  let written = 0;
+  let size = null;
+  let lastUpdate = 0;
+
+  function showProgress() {
+    if (size === null) {
+      status.textContent = `Получено ${formatBytes(written)}`;
+    } else {
+      bar.max = size || 1;
+      bar.value = size ? written : 1;
+      const percent = size ? Math.floor(written / size * 100) : 100;
+      status.textContent = `${formatBytes(written)} из ${formatBytes(size)} · ${percent}%`;
+    }
+  }
 
   try {
-    const res = await sftpFetch("/api/sftp/download", { path });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || `Download failed: ${res.status}`);
+    let destination;
+    if (typeof window.showSaveFilePicker === "function") {
+      status.textContent = "Выберите, куда сохранить файл…";
+      els.sftpDownloadCancel.disabled = true;
+      try {
+        destination = await window.showSaveFilePicker({ suggestedName });
+      } catch (error) {
+        if (error.name !== "SecurityError") throw error;
+      } finally {
+        els.sftpDownloadCancel.disabled = false;
+      }
     }
 
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filenameFromDisposition(res.headers.get("Content-Disposition")) || path.split("/").pop() || "download";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (err) {
-    setError(err.message);
+    status.textContent = "Подключение к SFTP…";
+    const res = await fetch("/api/sftp/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ one_time_server: target, path }),
+      signal,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(typeof body.detail === "string" ? body.detail : `Ошибка HTTP ${res.status}`);
+    }
+
+    const length = res.headers.get("Content-Length");
+    if (length !== null && /^\d+$/.test(length)) size = Number(length);
+    const writable = destination ? await destination.createWritable() : null;
+    showProgress();
+    const stream = res.body.pipeThrough(new TransformStream({
+      transform(chunk, output) {
+        written += chunk.byteLength;
+        if (size !== null && written > size) throw new Error("Файл превышает заявленный размер");
+        const now = performance.now();
+        if (now - lastUpdate >= 100) {
+          showProgress();
+          lastUpdate = now;
+        }
+        output.enqueue(chunk);
+      },
+      flush() {
+        if (size !== null && written !== size) throw new Error("Файл получен не полностью");
+        showProgress();
+      },
+    }), { signal });
+    if (writable) {
+      await stream.pipeTo(writable, { signal });
+    } else {
+      const blob = await new Response(stream).blob();
+      if (signal.aborted) throw signal.reason;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filenameFromDisposition(res.headers.get("Content-Disposition")) || suggestedName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    bar.max = 1;
+    bar.value = 1;
+    status.textContent = `${writable ? "Файл сохранён" : "Файл передан браузеру для сохранения"} · ${formatBytes(written)}`;
+  } catch (error) {
+    bar.classList.add("hidden");
+    if (signal.aborted || error.name === "AbortError") {
+      status.textContent = "Скачивание отменено";
+    } else {
+      panel.dataset.status = "error";
+      status.textContent = `Не удалось скачать файл: ${error.message}`;
+    }
+    controller.abort();
   } finally {
-    state.sftpBusy = false;
+    state.sftpDownloadController = null;
+    els.sftpDownloadCancel.classList.add("hidden");
+    els.sftpDownloadDismiss.classList.remove("hidden");
   }
 }
 
@@ -1871,6 +2063,8 @@ els.sftpMinimizedBanner.addEventListener("click", restoreSftp);
   });
 })();
 
+els.sftpUpBtn.addEventListener("click", openSftpParent);
+
 els.sftpGoBtn.addEventListener("click", () => {
   loadSftpDir(els.sftpPathInput.value.trim() || "/");
 });
@@ -1879,7 +2073,7 @@ els.sftpPathInput.addEventListener("input", () => {
   if (!state.sftpDirectorySelection) return;
   state.sftpDirectoryReady = false;
   els.sftpConfirmDirectoryBtn.disabled = true;
-  els.sftpSelectionStatus.textContent = "Откройте указанную папку перед подтверждением.";
+  els.sftpSelectionStatus.textContent = "Откройте указанный корень сайта перед подтверждением.";
 });
 
 // ---------- Двойной SFTP ----------
@@ -2267,24 +2461,7 @@ async function saveDualFile() {
 }
 
 async function downloadDualFile(side, path) {
-  await runDualFileOperation(async () => {
-    const res = await fetch("/api/sftp/download", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ one_time_server: dualTarget(side), path }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || `Download failed: ${res.status}`);
-    }
-    const url = URL.createObjectURL(await res.blob());
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filenameFromDisposition(res.headers.get("Content-Disposition")) || path.split("/").pop();
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
+  if (!dualBusy() && hasRunnableTarget(side)) await downloadSftpFile(dualTarget(side), path);
 }
 
 async function deleteDualPath(side, entry) {
@@ -2356,6 +2533,14 @@ els.sftpDownloadBtn.addEventListener("click", () => {
   if (state.sftpSelectedPath) {
     downloadSftpPath(state.sftpSelectedPath);
   }
+});
+
+els.sftpDownloadCancel.addEventListener("click", () => {
+  state.sftpDownloadController?.abort();
+});
+
+els.sftpDownloadDismiss.addEventListener("click", () => {
+  els.sftpDownloadProgress.classList.add("hidden");
 });
 
 els.sftpSaveBtn.addEventListener("click", () => {

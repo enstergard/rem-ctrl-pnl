@@ -6,7 +6,7 @@
     <title>Remote control server panel'ka ;)</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=20260708-panelka-1">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
-    <link rel="stylesheet" href="/static/styles.css?v=20261105-ssh-auth-2">
+    <link rel="stylesheet" href="/static/styles.css?v=20261202-bitrix-root">
   </head>
   <body>
     <main class="shell">
@@ -179,11 +179,6 @@
             <input id="sftpPathInput" type="text" value="/" autocomplete="off" aria-label="Текущий путь SFTP">
             <button id="sftpGoBtn" class="system-btn" type="button">Открыть</button>
           </div>
-          <div id="sftpSelectionBar" class="sftp-selection-bar hidden">
-            <p id="sftpSelectionStatus" role="status"></p>
-            <button id="sftpCancelDirectoryBtn" class="action-btn action-stop" type="button">Отмена</button>
-            <button id="sftpConfirmDirectoryBtn" class="action-btn action-start" type="button" disabled>Загрузить в эту папку</button>
-          </div>
           <div class="sftp-body">
             <section class="sftp-list-panel">
               <div id="sftpList" class="sftp-list"></div>
@@ -203,6 +198,11 @@
               </div>
               <textarea id="sftpEditor" class="sftp-editor" spellcheck="false" disabled></textarea>
             </section>
+          </div>
+          <div id="sftpSelectionBar" class="sftp-selection-bar hidden">
+            <p id="sftpSelectionStatus" role="status"></p>
+            <button id="sftpCancelDirectoryBtn" class="action-btn action-stop" type="button">Отмена</button>
+            <button id="sftpConfirmDirectoryBtn" class="action-btn action-start" type="button" disabled>Выбрать</button>
           </div>
         </div>
       </section>
@@ -285,6 +285,15 @@
           <pre id="dualSftpLog" class="dual-sftp-log hidden"></pre>
         </div>
       </section>
+      <section id="sftpDownloadProgress" class="sftp-download-progress hidden" aria-label="Скачивание SFTP">
+        <div class="sftp-download-heading">
+          <strong id="sftpDownloadName"></strong>
+          <button id="sftpDownloadCancel" class="action-btn action-stop" type="button">Отменить</button>
+          <button id="sftpDownloadDismiss" class="icon-btn hidden" type="button" title="Скрыть скачивание" aria-label="Скрыть скачивание">×</button>
+        </div>
+        <progress id="sftpDownloadBar" aria-label="Прогресс скачивания"></progress>
+        <p id="sftpDownloadStatus" role="status"></p>
+      </section>
     </main>
 
     <template id="paramTemplate">
@@ -297,6 +306,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
     <script src="/static/docker.js?v=20261102-docker-shell-1"></script>
     <script src="/static/ssh-auth.js?v=20261105-ssh-auth-2"></script>
-    <script src="/static/app.js?v=20261105-ssh-auth-2"></script>
+    <script src="/static/app.js?v=20261203-sftp-up"></script>
   </body>
 </html>

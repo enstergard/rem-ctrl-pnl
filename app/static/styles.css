@@ -930,6 +930,27 @@ h2 {
   border-color: #eab308;
 }
 
+.sub-command-group.nvm-group > summary {
+  text-transform: none;
+}
+
+.nvm-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: end;
+}
+
+.nvm-target,
+.nvm-version {
+  grid-column: 1 / -1;
+}
+
+.nvm-version {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
 .transfer-form {
   display: grid;
   gap: 12px;
@@ -1288,6 +1309,54 @@ h2 {
   max-width: calc(100vw - 32px);
 }
 
+.sftp-download-progress {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 56;
+  display: grid;
+  gap: 8px;
+  width: min(390px, calc(100vw - 32px));
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.sftp-download-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sftp-download-heading strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sftp-download-heading button {
+  flex-shrink: 0;
+}
+
+.sftp-download-progress progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.sftp-download-progress p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.sftp-download-progress[data-status="error"] p {
+  color: var(--danger);
+}
+
 .sftp-head,
 .sftp-toolbar,
 .sftp-editor-head {
@@ -1374,14 +1443,33 @@ h2 {
   min-height: 0;
 }
 
+#sftpModal.directory-picker {
+  place-items: center;
+  padding: 12px;
+}
+
 #sftpModal.directory-picker .sftp-window {
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  width: min(660px, 100%);
+  height: min(480px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
 #sftpModal.directory-picker .sftp-body {
   grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr);
 }
 
+#sftpModal.directory-picker .sftp-list-panel {
+  border: 0;
+}
+
+#sftpModal.directory-picker .sftp-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+#sftpModal.directory-picker .sftp-row > span:not(.sftp-name),
 #sftpModal.directory-picker .sftp-editor-panel,
 #sftpModal.directory-picker .sftp-resize-handle {
   display: none;
@@ -1389,15 +1477,15 @@ h2 {
 
 .sftp-selection-bar {
   display: flex;
-  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
   padding: 12px;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 
 .sftp-selection-bar p {
-  flex: 1 1 240px;
+  flex: 1 0 100%;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;

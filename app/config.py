@@ -43,6 +43,7 @@ class Command:
     needs_confirm: bool = False
     download_paths: list[str] = field(default_factory=list)
     params: dict[str, dict[str, Any]] = field(default_factory=dict)
+    script: str = ""
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,7 @@ def load_config(path: Path = CONFIG_PATH) -> AppConfig:
             needs_confirm=bool(item.get("needs_confirm") or False),
             download_paths=[str(path) for path in item.get("download_paths", [])],
             params=dict(item.get("params") or {}),
+            script=_load_script(path, item["script_file"]) if "script_file" in item else "",
         )
         for command_id, item in (raw.get("commands") or {}).items()
     ]
@@ -144,6 +146,18 @@ def public_config(config: AppConfig) -> dict[str, Any]:
     }
 
 
+def _load_script(config_path: Path, filename: str) -> str:
+    if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.sh", filename):
+        raise ConfigError("script_file must name a shell script beside the configuration")
+    try:
+        script = config_path.with_name(filename).read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise ConfigError(f"Cannot read script_file {filename}: {exc}") from exc
+    if not script.strip():
+        raise ConfigError(f"Empty script_file: {filename}")
+    return script
+
+
 def render_command(command: Command, values: dict[str, Any]) -> str:
     allowed_names = set(command.params.keys())
     referenced_names = set(FIELD_RE.findall(command.command))
@@ -161,6 +175,15 @@ def render_command(command: Command, values: dict[str, Any]) -> str:
         raise ConfigError(f"Missing params: {', '.join(sorted(missing))}")
 
     return command.command.format(**rendered_values)
+
+
+def command_payload(invocation: str, script: str) -> str:
+    if not script:
+        return invocation
+    delimiter = "REM_CTRL_SCRIPT"
+    while delimiter in script.splitlines():
+        delimiter += "_"
+    return f"{invocation} <<'{delimiter}'\n{script.rstrip()}\n{delimiter}\n"
 
 
 def _validate_and_render_param(name: str, schema: dict[str, Any], value: Any) -> str:

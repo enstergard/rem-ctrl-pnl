@@ -233,7 +233,8 @@ commands:
     title: Добавить SSH ключ
     category: ssh
     description: Добавляет публичный ключ в authorized_keys указанного пользователя.
-    command: "target={target_user}; home_dir=$(getent passwd \"$target\" | cut -d: -f6); if [ -z \"$home_dir\" ]; then echo \"user not found: $target\" >&2; exit 1; fi; install -d -m 700 \"$home_dir/.ssh\" && chown \"$target:\" \"$home_dir/.ssh\" && touch \"$home_dir/.ssh/authorized_keys\" && chown \"$target:\" \"$home_dir/.ssh/authorized_keys\" && chmod 600 \"$home_dir/.ssh/authorized_keys\" && (grep -qxF {public_key} \"$home_dir/.ssh/authorized_keys\" || { [ -s \"$home_dir/.ssh/authorized_keys\" ] && [ -n \"$(tail -c 1 \"$home_dir/.ssh/authorized_keys\")\" ] && echo >> \"$home_dir/.ssh/authorized_keys\"; echo {public_key} >> \"$home_dir/.ssh/authorized_keys\"; })"
+    command: "runuser -u {target_user} -- /bin/sh -s -- {public_key}"
+    script_file: add-ssh-key.sh
     params:
       target_user:
         type: text
@@ -244,7 +245,7 @@ commands:
         type: text
         label: Публичный ключ
         multiline: true
-        pattern: "^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521)\\s+\\S+(\\s+.*)?$"
+        pattern: '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521)[ \t]+\S+([ \t]+[^\r\n]*)?\Z'
 
   install_docker_deb:
     title: Установить на Debian
@@ -348,7 +349,7 @@ commands:
       cd -- {target_dir} || exit 1
       tmp=$(mktemp .devset.php.XXXXXX) || exit 1
       trap 'rm -f -- "$tmp"' EXIT
-      wget -O "$tmp" http://tech.onpeak.su/scripts/devset.php &&
+      wget -O "$tmp" https://tech.onpeak.su/scripts/devset.php &&
       chown bitrix:bitrix "$tmp" && chmod 0644 "$tmp" && mv -fT -- "$tmp" devset.php
     params:
       target_dir:
@@ -357,6 +358,86 @@ commands:
         pattern: '^/[^\r\n\x00]*$'
     stream: true
     pty: true
+
+  install_bitrix_valkey:
+    title: Установить Valkey и перевести сессии на него
+    category: install
+    service: bitrix-env
+    action: valkey
+    description: Настраивает Valkey через Unix-сокет для сессий Bitrix.
+    command: "bash -s -- valkey {target_dir}"
+    script_file: bitrix-storage.sh
+    stream: true
+    params:
+      target_dir: &bitrix_site_root
+        type: text
+        label: Корень сайта
+        pattern: '^/[^\r\n\x00]*$'
+
+  bitrix_valkey_info:
+    title: Посмотреть инфу Valkey
+    category: install
+    service: bitrix-env
+    action: valkey-info
+    description: Показывает память, статистику и данные по ключам Valkey.
+    command: |
+      bash -e -o pipefail <<'VALKEY_INFO'
+      valkey-cli -s /var/run/valkey/valkey.sock INFO memory | grep -E "used_memory_human|maxmemory_human|used_memory_peak_human|mem_fragmentation_ratio"
+      valkey-cli -s /var/run/valkey/valkey.sock INFO stats | grep -E "evicted_keys|expired_keys|keyspace_hits|keyspace_misses"
+      valkey-cli -s /var/run/valkey/valkey.sock INFO keyspace
+      VALKEY_INFO
+
+  install_bitrix_memcached:
+    title: Включить Memcached
+    category: install
+    service: bitrix-env
+    action: memcached
+    description: Настраивает Memcached через Unix-сокет для кеша Bitrix.
+    command: "bash -s -- memcached {target_dir}"
+    script_file: bitrix-storage.sh
+    stream: true
+    params:
+      target_dir: *bitrix_site_root
+
+  install_nvm:
+    title: Установить NVM
+    category: install
+    service: nvm
+    action: setup
+    command: "sudo -n -H -u {target_user} -- /bin/bash -s -- setup"
+    script_file: nvm.sh
+    stream: true
+    params:
+      target_user: &nvm_target_user
+        type: text
+        label: Пользователь
+        pattern: '^[a-zA-Z_][a-zA-Z0-9._-]*[$]?\Z'
+
+  nvm_ls_remote:
+    title: Показать доступные версии
+    category: install
+    service: nvm
+    action: versions
+    command: "sudo -n -H -u {target_user} -- /bin/bash -s -- ls-remote"
+    script_file: nvm.sh
+    stream: true
+    params:
+      target_user: *nvm_target_user
+
+  nvm_install_node:
+    title: Установить Node.js
+    category: install
+    service: nvm
+    action: install
+    command: "sudo -n -H -u {target_user} -- /bin/bash -s -- install {version}"
+    script_file: nvm.sh
+    stream: true
+    params:
+      target_user: *nvm_target_user
+      version:
+        type: text
+        label: Версия Node.js
+        pattern: '^(?:v?[0-9]+(?:\.[0-9]+){0,2}(?:-[a-zA-Z0-9.-]+)?|lts/(?:\*|[a-zA-Z0-9-]+)|node|stable|unstable|iojs)\Z'
 
   install_git:
     title: Установить Git

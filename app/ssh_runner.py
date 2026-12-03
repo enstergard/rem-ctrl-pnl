@@ -18,7 +18,7 @@ from typing import Any
 from fabric import Connection
 from paramiko.ssh_exception import AuthenticationException, BadAuthenticationType, PartialAuthentication, SSHException
 
-from app.config import AppConfig, Command, Server, render_command
+from app.config import AppConfig, Command, Server, command_payload, render_command
 
 
 MAX_TEXT_FILE_BYTES = 1024 * 1024
@@ -47,7 +47,7 @@ def run_remote_command(
     )
 
     try:
-        result = connection.run(rendered, hide=True, warn=True, pty=command.pty)
+        result = connection.run(command_payload(rendered, command.script), hide=True, warn=True, pty=command.pty)
     finally:
         connection.close()
 
@@ -91,7 +91,7 @@ def stream_remote_command(
         channel = transport.open_session()
         if command.pty:
             channel.get_pty()
-        channel.exec_command(rendered)
+        channel.exec_command(command_payload(rendered, command.script))
 
         yield f"$ {rendered}\n\n"
 
@@ -226,22 +226,34 @@ def list_remote_dir(config: AppConfig, server: Server, remote_path: str) -> dict
         connection.close()
 
 
-def download_remote_path(config: AppConfig, server: Server, remote_path: str) -> tuple[str, str]:
+def open_remote_download(config: AppConfig, server: Server, remote_path: str):
     connection = _open_connection(config, server)
     try:
         sftp = connection.sftp()
+        sftp.get_channel().settimeout(30)
         normalized = _normalize_remote_path(remote_path)
         attrs = sftp.stat(normalized)
-        if stat.S_ISDIR(attrs.st_mode or 0):
-            raise IsADirectoryError(f"Remote path is a directory: {normalized}")
-
-        filename = PurePosixPath(normalized).name or "download"
-        with NamedTemporaryFile(delete=False, prefix="rem-ctrl-", suffix=f"-{filename}") as handle:
-            local_path = handle.name
-        sftp.get(normalized, local_path)
-        return local_path, filename
-    finally:
+        if not stat.S_ISREG(attrs.st_mode or 0):
+            raise ValueError(f"Remote path is not a regular file: {normalized}")
+        handle = sftp.open(normalized, "rb")
+        size = handle.stat().st_size
+        if size is None or size < 0:
+            raise OSError("SFTP server did not report the file size")
+        return connection, handle, size, PurePosixPath(normalized).name or "download"
+    except BaseException:
         connection.close()
+        raise
+
+
+def iter_remote_download(handle, size: int) -> Generator[bytes, None, None]:
+    # Prefetch a bounded window of SFTP reads to avoid one round trip per 32 KiB.
+    window = 1024 * 1024
+    for offset in range(0, size, window):
+        length = min(window, size - offset)
+        block = next(handle.readv([(offset, length)], max_concurrent_prefetch_requests=32))
+        if len(block) != length:
+            raise RuntimeError("Remote file was truncated during download")
+        yield block
 
 
 def read_remote_text_file(config: AppConfig, server: Server, remote_path: str) -> dict[str, Any]:

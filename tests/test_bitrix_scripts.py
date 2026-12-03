@@ -36,7 +36,7 @@ class BitrixScriptTests(unittest.TestCase):
     def test_both_scripts_use_selected_directory_and_owner(self):
         for action, url in (
             ("restore", "https://www.1c-bitrix.ru/download/scripts/restore.php"),
-            ("devset", "http://tech.onpeak.su/scripts/devset.php"),
+            ("devset", "https://tech.onpeak.su/scripts/devset.php"),
         ):
             with self.subTest(action=action):
                 result = self.run_script(action)

@@ -5,7 +5,9 @@ import codecs
 import json
 import os
 from typing import Any
+from urllib.parse import quote
 
+from anyio import CancelScope
 from fabric import Connection
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -16,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.types import Receive, Scope, Send
 
 from app.config import AppConfig, ConfigError, Server, load_config, public_config
 from app.ssh_runner import (
@@ -23,8 +26,9 @@ from app.ssh_runner import (
     chmod_remote_path,
     delete_remote_path,
     download_remote_file,
-    download_remote_path,
+    iter_remote_download,
     list_remote_dir,
+    open_remote_download,
     read_remote_text_file,
     run_remote_command,
     stream_remote_command,
@@ -238,18 +242,34 @@ async def sftp_list(payload: SftpRequest) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+class SftpDownloadResponse(StreamingResponse):
+    def __init__(self, connection, handle, size: int, filename: str):
+        self.connection = connection
+        super().__init__(
+            iter_remote_download(handle, size),
+            media_type="application/octet-stream",
+            headers={
+                "Content-Length": str(size),
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with CancelScope(shield=True):
+                await run_in_threadpool(self.connection.close)
+
+
 @app.post("/api/sftp/download")
-async def sftp_download(payload: SftpRequest) -> FileResponse:
+async def sftp_download(payload: SftpRequest) -> StreamingResponse:
     try:
         config = load_config()
         server = _resolve_sftp_server(config, payload)
-        local_path, filename = await run_in_threadpool(download_remote_path, config, server, payload.path)
-        return FileResponse(
-            local_path,
-            filename=f"{server.host}-{filename}",
-            media_type="application/octet-stream",
-            background=BackgroundTask(_remove_file, local_path),
-        )
+        connection, handle, size, filename = await run_in_threadpool(open_remote_download, config, server, payload.path)
+        return SftpDownloadResponse(connection, handle, size, f"{server.host}-{filename}")
     except ConfigError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
